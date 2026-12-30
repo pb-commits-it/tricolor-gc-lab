@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F11",
+  "preset_id": "lost-object-uaf",
+  "description": "Counterfactual (fiber, op_idx) milestone alignment, alloc_seq matching, Yuasa vs Dijkstra barrier-half attribution, MutatorFaultHalt first_divergence on both comparisons, reverse less-work drain, and changePolicyAndResimulate BLAKE3 digest parity.",
+  "arena": {
+    "total_slots": 4,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 1,
+        "epoch": 1,
+        "alloc_seq": 1,
+        "label_id": 1,
+        "fields": [
+          {
+            "slot": 2,
+            "epoch": 1
+          },
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 2,
+        "epoch": 1,
+        "alloc_seq": 2,
+        "label_id": 2,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 0,
+          "epoch": 1
+        }
+      },
+      {
+        "index": 1,
+        "target": {
+          "slot": 1,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "LoadGlobal",
+        "fiber": 0,
+        "dst_reg": 0,
+        "global_idx": 0
+      },
+      {
+        "op": "LoadGlobal",
+        "fiber": 0,
+        "dst_reg": 1,
+        "global_idx": 1
+      },
+      {
+        "op": "LoadField",
+        "fiber": 0,
+        "dst_reg": 2,
+        "obj_reg": 1,
+        "field_idx": 0
+      },
+      {
+        "op": "StoreField",
+        "fiber": 0,
+        "obj_reg": 0,
+        "field_idx": 0,
+        "val_reg": 2
+      },
+      {
+        "op": "StoreField",
+        "fiber": 0,
+        "obj_reg": 1,
+        "field_idx": 0,
+        "val_reg": null
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 2
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "LoadField",
+        "fiber": 0,
+        "dst_reg": 2,
+        "obj_reg": 0,
+        "field_idx": 0
+      },
+      {
+        "op": "LoadField",
+        "fiber": 0,
+        "dst_reg": 3,
+        "obj_reg": 2,
+        "field_idx": 0
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 2
+      }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "C",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "None",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 21,
+    "expected_final_digest_hex": "3d8dd21df0a7d129cd9452b4307c6c403d90f41e81c0bee09bb417d83f247304",
+    "expected_safety_fault_count": 1,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": {
+      "kind": "UseAfterFree",
+      "target": {
+        "slot": 2,
+        "epoch": 1
+      }
+    },
+    "expected_retained_alloc_seqs": [
+      0,
+      1
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": []
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": [
+    {
+      "primary_policy": {
+        "barrier": "None",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "alt_policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "expected_object_deltas": [
+        {
+          "alloc_seq": 2,
+          "outcome": "SavedInAlt",
+          "cause_kind": "YuasaHalf",
+          "fiber": 0,
+          "op_idx": 5
+        }
+      ],
+      "expected_first_divergence": {
+        "kind": "MutatorFaultHalt",
+        "fiber": 0,
+        "op_idx": 9
+      },
+      "verify_resimulate_digest_parity": true
+    },
+    {
+      "primary_policy": {
+        "barrier": "None",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "alt_policy": {
+        "barrier": "DijkstraInsert",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "expected_object_deltas": [
+        {
+          "alloc_seq": 2,
+          "outcome": "SavedInAlt",
+          "cause_kind": "DijkstraHalf",
+          "fiber": 0,
+          "op_idx": 4
+        }
+      ],
+      "expected_first_divergence": {
+        "kind": "MutatorFaultHalt",
+        "fiber": 0,
+        "op_idx": 9
+      },
+      "verify_resimulate_digest_parity": true
+    },
+    {
+      "primary_policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "alt_policy": {
+        "barrier": "None",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "expected_object_deltas": [
+        {
+          "alloc_seq": 2,
+          "outcome": "LostInAlt",
+          "cause_kind": "YuasaHalf",
+          "fiber": 0,
+          "op_idx": 5
+        }
+      ],
+      "expected_first_divergence": {
+        "kind": "MutatorFaultHalt",
+        "fiber": 0,
+        "op_idx": 9
+      },
+      "verify_resimulate_digest_parity": true
+    },
+    {
+      "primary_policy": {
+        "barrier": "DijkstraInsert",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "alt_policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "expected_object_deltas": [],
+      "expected_first_divergence": null,
+      "verify_resimulate_digest_parity": true
+    }
+  ]
+}

@@ -1,0 +1,332 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F10a",
+  "preset_id": "alloc-white-into-black-heap",
+  "description": "ScannedOnce M0 allocates White N, stores A.f0:=N into Black A, and clears regs; witnesses all 8 (YuasaDelete | Go18HybridConditional, *, *, White) cells including rescan=true.",
+  "arena": {
+    "total_slots": 2,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 0,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "LoadGlobal",
+        "fiber": 0,
+        "dst_reg": 0,
+        "global_idx": 0
+      },
+      {
+        "op": "Alloc",
+        "fiber": 0,
+        "dst_reg": 1,
+        "label_id": 9
+      },
+      {
+        "op": "StoreField",
+        "fiber": 0,
+        "obj_reg": 0,
+        "field_idx": 0,
+        "val_reg": 1
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 0
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 1
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "Go18HybridConditional",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "White"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 16,
+    "expected_final_digest_hex": "996d6205520edc2bfd3f799216b3c075b0899be6153edc8366381ba08531eb2a",
+    "expected_safety_fault_count": 1,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [
+      0
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": []
+  },
+  "policy_matrix_checks": [
+    {
+      "policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 16,
+      "expected_final_digest_hex": "28d8102888196ce4443f8a0422076b52a3d1ec29f6e414d81a6be07b67c91ef0",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 17,
+      "expected_final_digest_hex": "1f66da5e41a33ce2984f012b3f9b7a58bc05c7a7bd2a774d94c5d2597c8ad60c",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 4,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 17,
+      "expected_final_digest_hex": "764b2100a0ede499caa6ee764ca2480a46de425f5e2e1d1c6ee8b4b34bf4ff9b",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 18,
+      "expected_final_digest_hex": "9ee9fb262857d4d56186f4bc7dc581473e08d54ee5ee928cab48d271ad436399",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 17,
+      "expected_final_digest_hex": "d92d497c9d6f6e9dfc626af167e668dae4b7d8af169fa54813ec951a69f82648",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 4,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 17,
+      "expected_final_digest_hex": "d1b316596c447699030fce73ec0362936c3920a02802d54e60d5f59c8b44c862",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 18,
+      "expected_final_digest_hex": "ee06a00ee9e95ad92c5d8ab918fac15f3257bef6fda8768bc273b03f0b8f4e7b",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 16,
+      "expected_final_digest_hex": "8444573039b2c53c23af0d22d06456a7181b8190d4639d6ead81de4cbe08f76c",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 17,
+      "expected_final_digest_hex": "6df7e667551634025e5c5daa14bb935355b2b2d58afb41dd1741dfc69aa4d751",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    }
+  ],
+  "counterfactual_checks": []
+}

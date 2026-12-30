@@ -1,0 +1,635 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F1",
+  "preset_id": "lost-object-uaf",
+  "description": "T1 canonical lost-object premature reclamation under None barrier (t=8 Strong breach, t=10 Weak fatal on gray-path loss, t=18 SweepSlot(2) SweptLiveObject, t=21 checked LoadField UseAfterFree), plus Dijkstra (t=9) and Yuasa (t=10) rescues and all 8 None cells.",
+  "arena": {
+    "total_slots": 4,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 1,
+        "epoch": 1,
+        "alloc_seq": 1,
+        "label_id": 1,
+        "fields": [
+          {
+            "slot": 2,
+            "epoch": 1
+          },
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 2,
+        "epoch": 1,
+        "alloc_seq": 2,
+        "label_id": 2,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 0,
+          "epoch": 1
+        }
+      },
+      {
+        "index": 1,
+        "target": {
+          "slot": 1,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "LoadGlobal",
+        "fiber": 0,
+        "dst_reg": 0,
+        "global_idx": 0
+      },
+      {
+        "op": "LoadGlobal",
+        "fiber": 0,
+        "dst_reg": 1,
+        "global_idx": 1
+      },
+      {
+        "op": "LoadField",
+        "fiber": 0,
+        "dst_reg": 2,
+        "obj_reg": 1,
+        "field_idx": 0
+      },
+      {
+        "op": "StoreField",
+        "fiber": 0,
+        "obj_reg": 0,
+        "field_idx": 0,
+        "val_reg": 2
+      },
+      {
+        "op": "StoreField",
+        "fiber": 0,
+        "obj_reg": 1,
+        "field_idx": 0,
+        "val_reg": null
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 2
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "LoadField",
+        "fiber": 0,
+        "dst_reg": 2,
+        "obj_reg": 0,
+        "field_idx": 0
+      },
+      {
+        "op": "LoadField",
+        "fiber": 0,
+        "dst_reg": 3,
+        "obj_reg": 2,
+        "field_idx": 0
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 2
+      }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "M0",
+    "C",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "None",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 21,
+    "expected_final_digest_hex": "3d8dd21df0a7d129cd9452b4307c6c403d90f41e81c0bee09bb417d83f247304",
+    "expected_safety_fault_count": 1,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": {
+      "kind": "UseAfterFree",
+      "target": {
+        "slot": 2,
+        "epoch": 1
+      }
+    },
+    "expected_retained_alloc_seqs": [
+      0,
+      1
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": [
+      {
+        "step": 8,
+        "expected_op": "Mutator:LoadField",
+        "strong": "Breach",
+        "strong_edges": [
+          {
+            "src": {
+              "kind": "FiberReg",
+              "fiber": 0,
+              "reg": 2
+            },
+            "target": {
+              "slot": 2,
+              "epoch": 1
+            }
+          }
+        ],
+        "weak": "Ok",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 9,
+        "expected_op": "Mutator:StoreField",
+        "strong": "Breach",
+        "strong_edges": [
+          {
+            "src": {
+              "kind": "FiberReg",
+              "fiber": 0,
+              "reg": 2
+            },
+            "target": {
+              "slot": 2,
+              "epoch": 1
+            }
+          },
+          {
+            "src": {
+              "kind": "HeapField",
+              "obj": {
+                "slot": 0,
+                "epoch": 1
+              },
+              "field": 0
+            },
+            "target": {
+              "slot": 2,
+              "epoch": 1
+            }
+          }
+        ],
+        "weak": "Ok",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 10,
+        "expected_op": "Mutator:StoreField",
+        "strong": "Breach",
+        "strong_edges": [
+          {
+            "src": {
+              "kind": "FiberReg",
+              "fiber": 0,
+              "reg": 2
+            },
+            "target": {
+              "slot": 2,
+              "epoch": 1
+            }
+          },
+          {
+            "src": {
+              "kind": "HeapField",
+              "obj": {
+                "slot": 0,
+                "epoch": 1
+              },
+              "field": 0
+            },
+            "target": {
+              "slot": 2,
+              "epoch": 1
+            }
+          }
+        ],
+        "weak": "Fatal",
+        "weak_edges": [
+          {
+            "src": {
+              "kind": "FiberReg",
+              "fiber": 0,
+              "reg": 2
+            },
+            "target": {
+              "slot": 2,
+              "epoch": 1
+            }
+          },
+          {
+            "src": {
+              "kind": "HeapField",
+              "obj": {
+                "slot": 0,
+                "epoch": 1
+              },
+              "field": 0
+            },
+            "target": {
+              "slot": 2,
+              "epoch": 1
+            }
+          }
+        ],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 18,
+        "expected_op": "Collector:SweepSlot",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": false,
+        "classified_fault": {
+          "kind": "SweptLiveObject",
+          "target": {
+            "slot": 2,
+            "epoch": 1
+          },
+          "alloc_seq": 2
+        },
+        "pre_sweep_live_hit": {
+          "slot": 2,
+          "epoch": 1
+        }
+      },
+      {
+        "step": 21,
+        "expected_op": "Mutator:LoadField",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": false,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      }
+    ]
+  },
+  "policy_matrix_checks": [
+    {
+      "policy": {
+        "barrier": "None",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 21,
+      "expected_final_digest_hex": "3a3d833daf884663b4848faf824a05850b06fa1d8dfdc51e3c03b8ded3613a3c",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": {
+        "kind": "UseAfterFree",
+        "target": {
+          "slot": 2,
+          "epoch": 1
+        }
+      },
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "None",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 22,
+      "expected_final_digest_hex": "1cf5412b7631c1f16debe194f14ecbd38310364fc552f6ec8d42604bab5a8538",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": {
+        "kind": "UseAfterFree",
+        "target": {
+          "slot": 2,
+          "epoch": 1
+        }
+      },
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 4,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "None",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 22,
+      "expected_final_digest_hex": "1105a9115fb0e47f10ffc51154aca3d585c11bfef9865da5413751930d3aab8f",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": {
+        "kind": "UseAfterFree",
+        "target": {
+          "slot": 2,
+          "epoch": 1
+        }
+      },
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 4,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "None",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 23,
+      "expected_final_digest_hex": "5b0d9235b598462e88794d6a9d0d885e776d350f9ac4233e83ba6345e9d46e7c",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "None",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 23,
+      "expected_final_digest_hex": "3fdbd35a565e8f3545bb30b57483f067cc8cc29f9a8ab47f21edc9a953346f42",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "None",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 24,
+      "expected_final_digest_hex": "1e895c622d1cbbddab940ef36ffef792d76afd99d290bc7214f0fd329c7575bc",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "None",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": true,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 24,
+      "expected_final_digest_hex": "f34c9aa26a40f40a7005cdbb4d4d130ab9b8f6c4ae63bd5e67af99823017ca2e",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "DijkstraInsert",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 23,
+      "expected_final_digest_hex": "79003e1af4d6770e044bb0f73a931f241239c593d6bf27769d7428a149dba581",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1,
+        2
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 4,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 22,
+      "expected_final_digest_hex": "2e07f3f0719ea77571da9cc412f386e5c11cf2b48feb5a112990a43e6b159732",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1,
+        2
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 22,
+      "expected_final_digest_hex": "800f5b840918fdfed0919b4ab52885b22d12be0913431a481bdf36a4f8200bfc",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1,
+        2
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 3,
+      "expected_max_contiguous_stw_ops": 2,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 24,
+      "expected_final_digest_hex": "4ade66166f77ebd6d030e84805f73ba59114864ce45e425d867787978a33303c",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1,
+        2
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    }
+  ],
+  "counterfactual_checks": []
+}

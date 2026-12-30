@@ -1,0 +1,13 @@
+[package]
+name = "tricolor-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Thin WebAssembly linear-memory FFI boundary crate for tricolor-gc-lab enforcing 32 MiB history and 64 MiB memory caps"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tricolor-core = { path = "../tricolor-core" }

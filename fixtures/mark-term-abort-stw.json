@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F12",
+  "preset_id": "mark-term-abort-stw",
+  "description": "Pins WaitingForMarkTerm -> MarkTermStw -> MarkTermAbortStw when a barrier store shades an object before safepoint arrival under rescan=false, counting STW ops and completing Marking + second MarkTerm cleanly.",
+  "arena": {
+    "total_slots": 2,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 0,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "LoadGlobal",
+        "fiber": 0,
+        "dst_reg": 0,
+        "global_idx": 0
+      },
+      {
+        "op": "Alloc",
+        "fiber": 0,
+        "dst_reg": 1,
+        "label_id": 9
+      },
+      {
+        "op": "StoreField",
+        "fiber": 0,
+        "obj_reg": 0,
+        "field_idx": 0,
+        "val_reg": 1
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 1
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0",
+    "C",
+    "M0",
+    "M0",
+    "C",
+    "C",
+    "M0",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "DijkstraInsert",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "White"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 18,
+    "expected_final_digest_hex": "ee5af6e89815a586f60a44c5250f6aaff84f74f12664c7a40f2a53c7655220dc",
+    "expected_safety_fault_count": 0,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [
+      0,
+      1
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 4,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 1,
+    "step_assertions": [
+      {
+        "step": 8,
+        "expected_op": "Collector:RequestSafepoint",
+        "strong": "Breach",
+        "strong_edges": [
+          {
+            "src": {
+              "kind": "FiberReg",
+              "fiber": 0,
+              "reg": 1
+            },
+            "target": {
+              "slot": 1,
+              "epoch": 1
+            }
+          }
+        ],
+        "weak": "Fatal",
+        "weak_edges": [
+          {
+            "src": {
+              "kind": "FiberReg",
+              "fiber": 0,
+              "reg": 1
+            },
+            "target": {
+              "slot": 1,
+              "epoch": 1
+            }
+          }
+        ],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 9,
+        "expected_op": "Mutator:StoreField",
+        "strong": "Ok",
+        "strong_edges": [],
+        "weak": "Ok",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 11,
+        "expected_op": "Collector:MarkTermAbortStw",
+        "strong": "Ok",
+        "strong_edges": [],
+        "weak": "Ok",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 12,
+        "expected_op": "Collector:PopMarkGray",
+        "strong": "Ok",
+        "strong_edges": [],
+        "weak": "Ok",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      }
+    ]
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": []
+}

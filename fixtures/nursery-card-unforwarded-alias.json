@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F4b",
+  "preset_id": "nursery-card-unforwarded-alias",
+  "description": "T4 aliased Nursery reference (M0.r0 + OldA.f0 -> YoungX(0,1)): omitting card barrier promotes YoungX->(9,1) via M0.r0 while leaving CLEAN Card 0 OldA.f0=(0,1) unforwarded, raising singular StaleUnforwardedRef at t=8; enabling card barrier forwards both refs cleanly.",
+  "arena": {
+    "total_slots": 12,
+    "active_fibers": 1,
+    "generational": {
+      "nursery_slots": 4,
+      "card_shift": 2,
+      "promotion_age": 1,
+      "card_barrier_enabled": false
+    },
+    "initial_slots": [
+      { "slot": 4, "epoch": 1, "alloc_seq": 0, "label_id": 10, "fields": [null, null, null, null] },
+      { "slot": 5, "epoch": 1, "alloc_seq": 1, "label_id": 11, "fields": [null, null, null, null] },
+      { "slot": 6, "epoch": 1, "alloc_seq": 2, "label_id": 12, "fields": [null, null, null, null] },
+      { "slot": 7, "epoch": 1, "alloc_seq": 3, "label_id": 13, "fields": [null, null, null, null] },
+      { "slot": 8, "epoch": 1, "alloc_seq": 4, "label_id": 14, "fields": [null, null, null, null] }
+    ],
+    "initial_globals": [
+      { "index": 0, "target": { "slot": 4, "epoch": 1 } },
+      { "index": 1, "target": { "slot": 5, "epoch": 1 } },
+      { "index": 2, "target": { "slot": 6, "epoch": 1 } },
+      { "index": 3, "target": { "slot": 7, "epoch": 1 } },
+      { "index": 4, "target": { "slot": 8, "epoch": 1 } }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      { "op": "Alloc", "fiber": 0, "dst_reg": 0, "label_id": 24 },
+      { "op": "LoadGlobal", "fiber": 0, "dst_reg": 1, "global_idx": 0 },
+      { "op": "StoreField", "fiber": 0, "obj_reg": 1, "field_idx": 0, "val_reg": 0 },
+      { "op": "LoadGlobal", "fiber": 0, "dst_reg": 2, "global_idx": 1 },
+      { "op": "StoreField", "fiber": 0, "obj_reg": 2, "field_idx": 0, "val_reg": 1 },
+      { "op": "PollSafepoint", "fiber": 0 }
+    ]
+  ],
+  "actor_slots": [
+    "M0", "M0", "M0", "M0", "M0", "C:MinorScavenge", "M0", "C"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "Go18HybridConditional",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 8,
+    "expected_final_digest_hex": "ad67a7328ba0739dd249ff2ef9c6e1971ece18de5e96e2ddd0ff4f41a7a444d5",
+    "expected_safety_fault_count": 1,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": null,
+    "expected_floating_alloc_seqs": null,
+    "expected_stw_ops_cycle_1": null,
+    "expected_max_contiguous_stw_ops": 1,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": [
+      {
+        "step": 8,
+        "expected_op": "Collector:MinorScavenge",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": false,
+        "classified_fault": {
+          "kind": "StaleUnforwardedRef",
+          "src": { "kind": "HeapField", "obj": { "slot": 4, "epoch": 1 }, "field": 0 },
+          "old_target": { "slot": 0, "epoch": 1 },
+          "promoted_to": { "slot": 9, "epoch": 1 },
+          "alloc_seq": 5
+        },
+        "pre_sweep_live_hit": null
+      }
+    ]
+  },
+  "policy_matrix_checks": [
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "card_barrier_override": true,
+      "run_mode": "RawTape",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 8,
+      "expected_final_digest_hex": "25f0e2c6973084e153d2b1379cb22068de20f71451b9c13a477919acc7b8800b",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": null,
+      "expected_floating_alloc_seqs": null,
+      "expected_stw_ops_cycle_1": null,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "expected_old_slots_scanned": 4,
+      "expected_dirty_card_slots_with_young_ref": 1,
+      "expected_total_old_gen_slots": 8,
+      "step_assertions": []
+    }
+  ],
+  "counterfactual_checks": []
+}

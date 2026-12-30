@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F8",
+  "preset_id": "bounds-and-malformed-input",
+  "description": "Defensive input bounds and malformed payload rejection suite: >16 KiB base64url, >256 KiB JSON, >32 MiB history budget, >64 visual slots, depth >16, unknown/duplicate keys, floats, out-of-range slot/reg/global/field indices, unaligned nursery_slots, invalid card_shift, and promotion_age != 1.",
+  "arena": {
+    "total_slots": 1,
+    "active_fibers": 1,
+    "initial_slots": [],
+    "initial_globals": [],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    []
+  ],
+  "actor_slots": [],
+  "primary_run": {
+    "policy": {
+      "barrier": "YuasaDelete",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 0,
+    "expected_final_digest_hex": "93155314450f2af47df3c07206874c199da9589270471ab182e2059a385252d1",
+    "expected_safety_fault_count": 0,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": null,
+    "expected_floating_alloc_seqs": null,
+    "expected_stw_ops_cycle_1": null,
+    "expected_max_contiguous_stw_ops": 0,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": []
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": [],
+  "bounds_suite_cases": [
+    { "case": "OversizedBase64Url", "expected_error_kind": "BoundsExceeded" },
+    { "case": "OversizedJson", "expected_error_kind": "BoundsExceeded" },
+    { "case": "HistoryByteCapExceeded", "expected_error_kind": "HistoryByteBudgetExceeded" },
+    { "case": "VisualSlotCapExceeded", "expected_error_kind": "BoundsExceeded" },
+    { "case": "NestingDepthExceeded", "expected_error_kind": "BoundsExceeded" },
+    { "case": "UnknownField", "expected_error_kind": "InvalidReplaySchema" },
+    { "case": "DuplicateKey", "expected_error_kind": "InvalidReplaySchema" },
+    { "case": "FloatValue", "expected_error_kind": "InvalidReplaySchema" },
+    { "case": "SlotIndexOutOfRange", "expected_error_kind": "BoundsExceeded" },
+    { "case": "RegisterIndexOutOfRange", "expected_error_kind": "BoundsExceeded" },
+    { "case": "GlobalIndexOutOfRange", "expected_error_kind": "BoundsExceeded" },
+    { "case": "FieldIndexOutOfRange", "expected_error_kind": "BoundsExceeded" },
+    { "case": "UnalignedNurserySlots", "expected_error_kind": "BoundsExceeded" },
+    { "case": "InvalidCardShift", "expected_error_kind": "BoundsExceeded" },
+    { "case": "InvalidPromotionAge", "expected_error_kind": "BoundsExceeded" },
+    { "case": "DuplicateAllocSeq", "expected_error_kind": "InvalidReplaySchema" },
+    { "case": "ExhaustedAllocSeq", "expected_error_kind": "BoundsExceeded" },
+    { "case": "ExhaustedEpoch", "expected_error_kind": "BoundsExceeded" },
+    { "case": "ActorSlotsCapExceeded", "expected_error_kind": "BoundsExceeded" }
+  ]
+}

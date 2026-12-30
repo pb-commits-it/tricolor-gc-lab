@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F10b",
+  "preset_id": "alloc-white-stack-only",
+  "description": "ScannedOnce M0 allocates White N in M0.r0 with zero heap stores; witnesses both (HybridUnconditional, *, false, White) cells and RescanFiberStw rescue when rescan=true.",
+  "arena": {
+    "total_slots": 2,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 0,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "Alloc",
+        "fiber": 0,
+        "dst_reg": 0,
+        "label_id": 9
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "HybridUnconditional",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "White"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 12,
+    "expected_final_digest_hex": "9bc8d4ea09289499dcd040be4f23dbaeffeb88e23e25e19d7f96030d9fcc6631",
+    "expected_safety_fault_count": 1,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [
+      0
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": []
+  },
+  "policy_matrix_checks": [
+    {
+      "policy": {
+        "barrier": "HybridUnconditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 13,
+      "expected_final_digest_hex": "7f42a552fa1afe4deaddf30e77d3d266591371c1b45a0c9891cde89c9b2d276d",
+      "expected_safety_fault_count": 1,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "HybridUnconditional",
+        "root_scan": "AtomicAllStacksStw",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 14,
+      "expected_final_digest_hex": "084f0d71cdaa22291b7e14988f18ea5e789116f82c586defb30d26714f30456f",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 5,
+      "expected_max_contiguous_stw_ops": 3,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "HybridUnconditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": true,
+        "alloc_color_during_mark": "White"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 15,
+      "expected_final_digest_hex": "9b9faf5c6461e29dca0f58bcf682b8385217bddbce15d7128f33344d51eea540",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [
+        0,
+        1
+      ],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 4,
+      "expected_max_contiguous_stw_ops": 3,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    }
+  ],
+  "counterfactual_checks": []
+}

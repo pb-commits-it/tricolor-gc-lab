@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F9",
+  "preset_id": "mid-sweep-transient-drop",
+  "description": "Per-step SafetyOracle + observational pre-sweep check catches SweptLiveObject(C(1,1)) at SweepSlot(1) (t=13) even though M0 ClearReg drops the dangling ref at t=14 before Sweep finishes at t=15.",
+  "arena": {
+    "total_slots": 3,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [
+          {
+            "slot": 1,
+            "epoch": 1
+          },
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 1,
+        "epoch": 1,
+        "alloc_seq": 1,
+        "label_id": 2,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 0,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "LoadGlobal",
+        "fiber": 0,
+        "dst_reg": 0,
+        "global_idx": 0
+      },
+      {
+        "op": "LoadField",
+        "fiber": 0,
+        "dst_reg": 1,
+        "obj_reg": 0,
+        "field_idx": 0
+      },
+      {
+        "op": "StoreField",
+        "fiber": 0,
+        "obj_reg": 0,
+        "field_idx": 0,
+        "val_reg": null
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "ClearReg",
+        "fiber": 0,
+        "dst_reg": 1
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0",
+    "C",
+    "C",
+    "M0",
+    "M0",
+    "M0",
+    "C",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "C",
+    "M0"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "None",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 16,
+    "expected_final_digest_hex": "dc2e5415a138925c42129940676c634b67777168a90cec48889aae389f7ece21",
+    "expected_safety_fault_count": 1,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [
+      0
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": [
+      {
+        "step": 13,
+        "expected_op": "Collector:SweepSlot",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": false,
+        "classified_fault": {
+          "kind": "SweptLiveObject",
+          "target": {
+            "slot": 1,
+            "epoch": 1
+          },
+          "alloc_seq": 1
+        },
+        "pre_sweep_live_hit": {
+          "slot": 1,
+          "epoch": 1
+        }
+      },
+      {
+        "step": 14,
+        "expected_op": "Mutator:ClearReg",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 15,
+        "expected_op": "Collector:SweepSlot",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      }
+    ]
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": []
+}

@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F3b",
+  "preset_id": "stack-hide-drop-dijkstra",
+  "description": "T3b 2-fiber witness for (YuasaDelete, IncrementalPerFiberSafepoint, rescan=false, Black): Idle M0 scanned while Running M1 stays GrayRoot, M1 stores A.f0:=C (t=7 Strong breach protected by GrayRoot M1.r0) then ClearReg(M1, r0) triggers fatal Weak breach at t=8 and SweptLiveObject(C) at t=16; rescued by Go18HybridConditional.",
+  "arena": {
+    "total_slots": 2,
+    "active_fibers": 2,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [null, null, null, null]
+      },
+      {
+        "slot": 1,
+        "epoch": 1,
+        "alloc_seq": 1,
+        "label_id": 2,
+        "fields": [null, null, null, null]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": { "slot": 0, "epoch": 1 }
+      }
+    ],
+    "initial_fiber_regs": [
+      {
+        "fiber": 0,
+        "reg": 0,
+        "target": { "slot": 0, "epoch": 1 }
+      },
+      {
+        "fiber": 1,
+        "reg": 0,
+        "target": { "slot": 1, "epoch": 1 }
+      }
+    ]
+  },
+  "fiber_programs": [
+    [],
+    [
+      { "op": "PollSafepoint", "fiber": 1 },
+      { "op": "LoadGlobal", "fiber": 1, "dst_reg": 1, "global_idx": 0 },
+      { "op": "StoreField", "fiber": 1, "obj_reg": 1, "field_idx": 0, "val_reg": 0 },
+      { "op": "ClearReg", "fiber": 1, "dst_reg": 0 },
+      { "op": "ClearReg", "fiber": 1, "dst_reg": 1 },
+      { "op": "PollSafepoint", "fiber": 1 }
+    ]
+  ],
+  "actor_slots": [
+    "C", "M1", "C", "C", "C",
+    "M1", "M1", "M1", "M1",
+    "C", "M1", "C", "C", "C", "C", "C"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "YuasaDelete",
+      "root_scan": "IncrementalPerFiberSafepoint",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 16,
+    "expected_final_digest_hex": "a7fc6ae9fc69588aa08af3b9adb361f449c2fbc03ef90341669d13cdd99da33e",
+    "expected_safety_fault_count": 1,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [0],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 2,
+    "expected_max_contiguous_stw_ops": 1,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": [
+      {
+        "step": 7,
+        "expected_op": "Mutator:StoreField",
+        "strong": "Breach",
+        "strong_edges": [
+          {
+            "src": { "kind": "HeapField", "obj": { "slot": 0, "epoch": 1 }, "field": 0 },
+            "target": { "slot": 1, "epoch": 1 }
+          }
+        ],
+        "weak": "Ok",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 8,
+        "expected_op": "Mutator:ClearReg",
+        "strong": "Breach",
+        "strong_edges": [
+          {
+            "src": { "kind": "HeapField", "obj": { "slot": 0, "epoch": 1 }, "field": 0 },
+            "target": { "slot": 1, "epoch": 1 }
+          }
+        ],
+        "weak": "Fatal",
+        "weak_edges": [
+          {
+            "src": { "kind": "HeapField", "obj": { "slot": 0, "epoch": 1 }, "field": 0 },
+            "target": { "slot": 1, "epoch": 1 }
+          }
+        ],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 16,
+        "expected_op": "Collector:SweepSlot",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": false,
+        "classified_fault": {
+          "kind": "SweptLiveObject",
+          "target": { "slot": 1, "epoch": 1 },
+          "alloc_seq": 1
+        },
+        "pre_sweep_live_hit": { "slot": 1, "epoch": 1 }
+      }
+    ]
+  },
+  "policy_matrix_checks": [
+    {
+      "policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 17,
+      "expected_final_digest_hex": "e1f438e7471c1da24c536737846bc4cd15e26aae84dd23b1bd1c0c8ab21cf6b7",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [0, 1],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    },
+    {
+      "policy": {
+        "barrier": "HybridUnconditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "run_mode": "Adapted",
+      "extra_quiescent_cycles": 0,
+      "expected_total_steps": 17,
+      "expected_final_digest_hex": "dd31982bcca46807d293b5924d01c79be3129af632a1a53a5c99981c84b804c9",
+      "expected_safety_fault_count": 0,
+      "expected_precision_fault_count": 0,
+      "expected_vm_fault": null,
+      "expected_retained_alloc_seqs": [0, 1],
+      "expected_floating_alloc_seqs": [],
+      "expected_stw_ops_cycle_1": 2,
+      "expected_max_contiguous_stw_ops": 1,
+      "expected_mark_term_aborts": 0,
+      "step_assertions": []
+    }
+  ],
+  "counterfactual_checks": [
+    {
+      "primary_policy": {
+        "barrier": "YuasaDelete",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "alt_policy": {
+        "barrier": "Go18HybridConditional",
+        "root_scan": "IncrementalPerFiberSafepoint",
+        "rescan": false,
+        "alloc_color_during_mark": "Black"
+      },
+      "expected_object_deltas": [
+        {
+          "alloc_seq": 1,
+          "outcome": "SavedInAlt",
+          "cause_kind": "DijkstraHalf",
+          "fiber": 1,
+          "op_idx": 2
+        }
+      ],
+      "expected_first_divergence": null,
+      "verify_resimulate_digest_parity": true
+    }
+  ]
+}

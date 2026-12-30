@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F4c",
+  "preset_id": "nursery-defer-capacity-nepotism",
+  "description": "Generational edge cases: (1) dead OldGen dirty card promotes young child tagged NEPOTISM until reclaimed in next Major GC; (2) MinorScavenge requested during Major Marking sets minor_scavenge_deferred=true and executes only at Major Idle; (3) sub_run verifies OldGenPromotionExhausted aborts atomically with zero partial movement.",
+  "arena": {
+    "total_slots": 12,
+    "active_fibers": 1,
+    "generational": {
+      "nursery_slots": 4,
+      "card_shift": 2,
+      "promotion_age": 1,
+      "card_barrier_enabled": true
+    },
+    "initial_slots": [
+      { "slot": 4, "epoch": 1, "alloc_seq": 0, "label_id": 10, "fields": [null, null, null, null] },
+      { "slot": 5, "epoch": 1, "alloc_seq": 1, "label_id": 11, "fields": [null, null, null, null] }
+    ],
+    "initial_globals": [
+      { "index": 0, "target": { "slot": 4, "epoch": 1 } },
+      { "index": 1, "target": { "slot": 5, "epoch": 1 } }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      { "op": "Alloc", "fiber": 0, "dst_reg": 0, "label_id": 25 },
+      { "op": "LoadGlobal", "fiber": 0, "dst_reg": 1, "global_idx": 1 },
+      { "op": "StoreField", "fiber": 0, "obj_reg": 1, "field_idx": 0, "val_reg": 0 },
+      { "op": "StoreGlobal", "fiber": 0, "global_idx": 1, "src_reg": null },
+      { "op": "ClearReg", "fiber": 0, "dst_reg": 0 },
+      { "op": "ClearReg", "fiber": 0, "dst_reg": 1 },
+      { "op": "PollSafepoint", "fiber": 0 },
+      { "op": "PollSafepoint", "fiber": 0 },
+      { "op": "Alloc", "fiber": 0, "dst_reg": 2, "label_id": 26 },
+      { "op": "PollSafepoint", "fiber": 0 }
+    ]
+  ],
+  "actor_slots": [
+    "M0", "M0", "M0", "M0", "M0", "M0",
+    "C:MinorScavenge", "M0", "C",
+    "C", "M0", "C", "C",
+    "M0", "C:MinorScavenge", "C", "C", "M0", "C",
+    "C", "C", "C", "C", "C", "C", "C", "C", "C", "C", "C", "C",
+    "C"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "Go18HybridConditional",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 32,
+    "expected_final_digest_hex": "72d445b4f1de43f913dfa1a9d783f79554375ddca00bfddf742f813248f8125e",
+    "expected_safety_fault_count": 0,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [3, 0],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": [
+      {
+        "step": 9,
+        "expected_op": "Collector:MinorScavenge",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "nepotism_alloc_seqs": [2],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 15,
+        "expected_op": "Collector:RequestSafepoint",
+        "strong": "Ok",
+        "strong_edges": [],
+        "weak": "Ok",
+        "weak_edges": [],
+        "minor_scavenge_deferred": true,
+        "nepotism_alloc_seqs": [2],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 32,
+        "expected_op": "Collector:MinorScavenge",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "minor_scavenge_deferred": false,
+        "nepotism_alloc_seqs": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      }
+    ]
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": [],
+  "sub_runs": [
+    {
+      "arena": {
+        "total_slots": 8,
+        "active_fibers": 1,
+        "generational": {
+          "nursery_slots": 4,
+          "card_shift": 2,
+          "promotion_age": 1,
+          "card_barrier_enabled": true
+        },
+        "initial_slots": [
+          { "slot": 4, "epoch": 1, "alloc_seq": 0, "label_id": 4, "fields": [null, null, null, null] },
+          { "slot": 5, "epoch": 1, "alloc_seq": 1, "label_id": 5, "fields": [null, null, null, null] },
+          { "slot": 6, "epoch": 1, "alloc_seq": 2, "label_id": 6, "fields": [null, null, null, null] }
+        ],
+        "initial_globals": [
+          { "index": 0, "target": { "slot": 4, "epoch": 1 } },
+          { "index": 1, "target": { "slot": 5, "epoch": 1 } },
+          { "index": 2, "target": { "slot": 6, "epoch": 1 } }
+        ],
+        "initial_fiber_regs": []
+      },
+      "fiber_programs": [
+        [
+          { "op": "Alloc", "fiber": 0, "dst_reg": 0, "label_id": 20 },
+          { "op": "Alloc", "fiber": 0, "dst_reg": 1, "label_id": 21 },
+          { "op": "PollSafepoint", "fiber": 0 }
+        ]
+      ],
+      "actor_slots": ["M0", "M0", "C:MinorScavenge", "M0", "C"],
+      "run_expectation": {
+        "policy": {
+          "barrier": "Go18HybridConditional",
+          "root_scan": "AtomicAllStacksStw",
+          "rescan": false,
+          "alloc_color_during_mark": "Black"
+        },
+        "run_mode": "RawTape",
+        "extra_quiescent_cycles": 0,
+        "expected_total_steps": 5,
+        "expected_final_digest_hex": "eb59547f67be12cc74cfa1481ac2177f9a2fc8aff4ef4c5f64af28631e134a8c",
+        "expected_safety_fault_count": 0,
+        "expected_precision_fault_count": 0,
+        "expected_vm_fault": {
+          "kind": "OldGenPromotionExhausted",
+          "needed": 2,
+          "available": 1
+        },
+        "expected_retained_alloc_seqs": null,
+        "expected_floating_alloc_seqs": null,
+        "expected_stw_ops_cycle_1": null,
+        "expected_max_contiguous_stw_ops": 1,
+        "expected_mark_term_aborts": 0,
+        "step_assertions": []
+      }
+    }
+  ]
+}

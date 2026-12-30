@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F6",
+  "preset_id": "cyclic-garbage-epoch-aba",
+  "description": "Detached 3-node cycle reclaimed in one sweep pass; slot 1 reallocated with monotonic epoch=2.",
+  "arena": {
+    "total_slots": 4,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 1,
+        "epoch": 1,
+        "alloc_seq": 1,
+        "label_id": 1,
+        "fields": [
+          {
+            "slot": 2,
+            "epoch": 1
+          },
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 2,
+        "epoch": 1,
+        "alloc_seq": 2,
+        "label_id": 2,
+        "fields": [
+          {
+            "slot": 3,
+            "epoch": 1
+          },
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "slot": 3,
+        "epoch": 1,
+        "alloc_seq": 3,
+        "label_id": 3,
+        "fields": [
+          {
+            "slot": 1,
+            "epoch": 1
+          },
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 0,
+          "epoch": 1
+        }
+      },
+      {
+        "index": 1,
+        "target": {
+          "slot": 1,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "StoreGlobal",
+        "fiber": 0,
+        "global_idx": 1,
+        "src_reg": null
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "Alloc",
+        "fiber": 0,
+        "dst_reg": 0,
+        "label_id": 10
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      }
+    ]
+  ],
+  "actor_slots": [
+    "M0",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "Go18HybridConditional",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 15,
+    "expected_final_digest_hex": "a8dbd10f42a48929869d611ab57ae43d13b958bf4954ade0c219c180f5ee5b48",
+    "expected_safety_fault_count": 0,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [
+      0
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": []
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": []
+}

@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F5",
+  "preset_id": "safepoint-ttsp-loop",
+  "description": "T5 cooperative safepoint handshake latency (TTSP): M0 executes 20 ComputeStep ops before loop-exit PollSafepoint, crossing SAFEPOINT_WARN_THRESHOLD=16 at t=18 (wait_ops=17), parking at t=22 with max_ttsp=20, followed by explicit RequestSafepoint(MarkTerm) and post-loop PollSafepoint to Idle.",
+  "arena": {
+    "total_slots": 2,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 0,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 0,
+        "fields": [null, null, null, null]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": { "slot": 0, "epoch": 1 }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "ComputeStep", "fiber": 0 },
+      { "op": "PollSafepoint", "fiber": 0 },
+      { "op": "PollSafepoint", "fiber": 0 }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0", "M0", "M0", "M0", "M0", "M0", "M0", "M0", "M0", "M0",
+    "M0", "M0", "M0", "M0", "M0", "M0", "M0", "M0", "M0", "M0",
+    "M0",
+    "C", "C", "C", "C", "M0", "C", "C", "C"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "Go18HybridConditional",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 30,
+    "expected_final_digest_hex": "7e572aa83232443c60e949e454e8712a112e3bef7bbdd4485a97e93c076b9329",
+    "expected_safety_fault_count": 0,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [0],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "expected_warning_count": 1,
+    "expected_max_ttsp": 20,
+    "step_assertions": [
+      {
+        "step": 18,
+        "expected_op": "Mutator:ComputeStep",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 22,
+        "expected_op": "Mutator:PollSafepoint",
+        "strong": "NotApplicable",
+        "strong_edges": [],
+        "weak": "NotApplicable",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      },
+      {
+        "step": 26,
+        "expected_op": "Collector:RequestSafepoint",
+        "strong": "Ok",
+        "strong_edges": [],
+        "weak": "Ok",
+        "weak_edges": [],
+        "oracle_safe": true,
+        "classified_fault": null,
+        "pre_sweep_live_hit": null
+      }
+    ]
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": []
+}

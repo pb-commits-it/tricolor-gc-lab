@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "fixture_id": "F7",
+  "preset_id": "concurrent-sweep-alloc",
+  "description": "Incremental Sweep { cursor: 2 } interleaved with Alloc at slot 0 (< cursor, White) and slot 2 (>= cursor, Black -> reset White at SweepSlot(2)).",
+  "arena": {
+    "total_slots": 4,
+    "active_fibers": 1,
+    "initial_slots": [
+      {
+        "slot": 1,
+        "epoch": 1,
+        "alloc_seq": 0,
+        "label_id": 1,
+        "fields": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "initial_globals": [
+      {
+        "index": 0,
+        "target": {
+          "slot": 1,
+          "epoch": 1
+        }
+      }
+    ],
+    "initial_fiber_regs": []
+  },
+  "fiber_programs": [
+    [
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      },
+      {
+        "op": "Alloc",
+        "fiber": 0,
+        "dst_reg": 0,
+        "label_id": 7
+      },
+      {
+        "op": "Alloc",
+        "fiber": 0,
+        "dst_reg": 1,
+        "label_id": 8
+      },
+      {
+        "op": "PollSafepoint",
+        "fiber": 0
+      }
+    ]
+  ],
+  "actor_slots": [
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "C",
+    "C",
+    "C",
+    "M0",
+    "M0",
+    "C",
+    "C",
+    "M0"
+  ],
+  "primary_run": {
+    "policy": {
+      "barrier": "Go18HybridConditional",
+      "root_scan": "AtomicAllStacksStw",
+      "rescan": false,
+      "alloc_color_during_mark": "Black"
+    },
+    "run_mode": "RawTape",
+    "extra_quiescent_cycles": 0,
+    "expected_total_steps": 15,
+    "expected_final_digest_hex": "2787e71985318a32707c9dca83f27372dc45bc7ba10e227716da39003dcc1ae9",
+    "expected_safety_fault_count": 0,
+    "expected_precision_fault_count": 0,
+    "expected_vm_fault": null,
+    "expected_retained_alloc_seqs": [
+      0,
+      2
+    ],
+    "expected_floating_alloc_seqs": [],
+    "expected_stw_ops_cycle_1": 3,
+    "expected_max_contiguous_stw_ops": 2,
+    "expected_mark_term_aborts": 0,
+    "step_assertions": []
+  },
+  "policy_matrix_checks": [],
+  "counterfactual_checks": []
+}
