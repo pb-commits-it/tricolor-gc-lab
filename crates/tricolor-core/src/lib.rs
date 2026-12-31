@@ -3,6 +3,8 @@
 
 pub mod arena;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod barrier_verifier;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod bench;
 pub mod blake3;
 pub mod classifier;

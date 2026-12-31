@@ -15,8 +15,8 @@ use crate::policy::CollectorPolicy;
 use crate::vm::ShadeCause;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::vm::{
-    CollectorOp, CollectorPhase, ExecutedOp, FiberState, LegalMutatorOp, SafepointReason,
-    SafepointTarget, StepSnapshot, Vm, VmFault,
+    BarrierMutation, CollectorOp, CollectorPhase, ExecutedOp, FiberState, LegalMutatorOp,
+    SafepointReason, SafepointTarget, StepSnapshot, Vm, VmFault,
 };
 
 pub const MAX_ADAPTED_STEPS: u32 = 4096;
@@ -193,7 +193,23 @@ mod native_cf {
         policy: CollectorPolicy,
         extra_quiescent_cycles: u8,
     ) -> Result<ExecutionSummary, String> {
-        run_raw_tape_inner(tape, policy, extra_quiescent_cycles, false)
+        run_raw_tape_inner(
+            tape,
+            policy,
+            extra_quiescent_cycles,
+            false,
+            BarrierMutation::None,
+        )
+    }
+
+    /// Runs `tape` 1:1 with an explicit single-site `BarrierMutation` applied to the target VM.
+    pub fn run_raw_tape_with_mutation(
+        tape: &ScheduleTape,
+        policy: CollectorPolicy,
+        extra_quiescent_cycles: u8,
+        mutation: BarrierMutation,
+    ) -> Result<ExecutionSummary, String> {
+        run_raw_tape_inner(tape, policy, extra_quiescent_cycles, false, mutation)
     }
 
     #[cfg(any(test, feature = "fault_inject_test_only"))]
@@ -203,7 +219,13 @@ mod native_cf {
         extra_quiescent_cycles: u8,
         bypass_barriers: bool,
     ) -> Result<ExecutionSummary, String> {
-        run_raw_tape_inner(tape, policy, extra_quiescent_cycles, bypass_barriers)
+        run_raw_tape_inner(
+            tape,
+            policy,
+            extra_quiescent_cycles,
+            bypass_barriers,
+            BarrierMutation::None,
+        )
     }
 
     fn run_raw_tape_inner(
@@ -211,10 +233,14 @@ mod native_cf {
         policy: CollectorPolicy,
         extra_quiescent_cycles: u8,
         bypass_barriers: bool,
+        mutation: BarrierMutation,
     ) -> Result<ExecutionSummary, String> {
         #[cfg(not(any(test, feature = "fault_inject_test_only")))]
         let _ = bypass_barriers;
         let mut vm = tape.build_vm(policy)?;
+        if mutation != BarrierMutation::None {
+            vm.set_barrier_mutation(mutation);
+        }
         #[cfg(any(test, feature = "fault_inject_test_only"))]
         if bypass_barriers {
             vm.set_bypass_write_barriers_test_only(true);
@@ -666,6 +692,26 @@ mod native_cf {
             target_policy,
             drain_to_idle_on_exhaustion,
             false,
+            BarrierMutation::None,
+        )
+    }
+
+    /// Re-simulates `tape` under `target_policy` with `target_mutation` applied ONLY to the target
+    /// VM; any `reference_policy` run used for milestone alignment always executes unmutated.
+    pub fn resimulate_for_policy_with_mutation(
+        tape: &ScheduleTape,
+        reference_policy: Option<CollectorPolicy>,
+        target_policy: CollectorPolicy,
+        drain_to_idle_on_exhaustion: bool,
+        target_mutation: BarrierMutation,
+    ) -> Result<(ExecutionSummary, Option<FirstDivergence>), String> {
+        resimulate_for_policy_inner(
+            tape,
+            reference_policy,
+            target_policy,
+            drain_to_idle_on_exhaustion,
+            false,
+            target_mutation,
         )
     }
 
@@ -683,6 +729,7 @@ mod native_cf {
             target_policy,
             drain_to_idle_on_exhaustion,
             bypass_barriers,
+            BarrierMutation::None,
         )
     }
 
@@ -692,11 +739,18 @@ mod native_cf {
         target_policy: CollectorPolicy,
         drain_to_idle_on_exhaustion: bool,
         bypass_barriers: bool,
+        target_mutation: BarrierMutation,
     ) -> Result<(ExecutionSummary, Option<FirstDivergence>), String> {
         #[cfg(not(any(test, feature = "fault_inject_test_only")))]
         let _ = bypass_barriers;
         let primary_opt = match reference_policy {
-            Some(ref_pol) => Some(run_raw_tape_inner(tape, ref_pol, 0, bypass_barriers)?),
+            Some(ref_pol) => Some(run_raw_tape_inner(
+                tape,
+                ref_pol,
+                0,
+                bypass_barriers,
+                BarrierMutation::None,
+            )?),
             None => None,
         };
 
@@ -728,6 +782,9 @@ mod native_cf {
         }
 
         let mut vm = tape.build_vm(target_policy)?;
+        if target_mutation != BarrierMutation::None {
+            vm.set_barrier_mutation(target_mutation);
+        }
         #[cfg(any(test, feature = "fault_inject_test_only"))]
         if bypass_barriers {
             vm.set_bypass_write_barriers_test_only(true);

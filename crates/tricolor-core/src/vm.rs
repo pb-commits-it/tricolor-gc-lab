@@ -359,6 +359,72 @@ pub struct StepSnapshot {
     pub state_digest_hex: String,
 }
 
+/// Selective single-site barrier omission mutation for comparative mutant detection.
+/// Strictly an in-memory native API on `Vm`; unreachable from replay JSON, fixtures,
+/// `SimSession`, or `wasm32` targets.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BarrierMutation {
+    None,
+    OmitHeapFieldInsert,
+    OmitHeapFieldDelete,
+    OmitGlobalInsert,
+    OmitUnscannedFiberConditional,
+    OmitBlackAllocDuringMark,
+    OmitOldGenCardMark,
+    OmitGlobalDelete,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl BarrierMutation {
+    pub const ALL_SAFETY_KILLABLE_MUTANTS: [Self; 6] = [
+        Self::OmitHeapFieldInsert,
+        Self::OmitHeapFieldDelete,
+        Self::OmitGlobalInsert,
+        Self::OmitUnscannedFiberConditional,
+        Self::OmitBlackAllocDuringMark,
+        Self::OmitOldGenCardMark,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::OmitHeapFieldInsert => "OmitHeapFieldInsert",
+            Self::OmitHeapFieldDelete => "OmitHeapFieldDelete",
+            Self::OmitGlobalInsert => "OmitGlobalInsert",
+            Self::OmitUnscannedFiberConditional => "OmitUnscannedFiberConditional",
+            Self::OmitBlackAllocDuringMark => "OmitBlackAllocDuringMark",
+            Self::OmitOldGenCardMark => "OmitOldGenCardMark",
+            Self::OmitGlobalDelete => "OmitGlobalDelete",
+        }
+    }
+
+    pub fn from_slug(s: &str) -> Option<Self> {
+        match s {
+            "none" | "None" => Some(Self::None),
+            "omit-heap-field-insert" | "OmitHeapFieldInsert" => Some(Self::OmitHeapFieldInsert),
+            "omit-heap-field-delete" | "OmitHeapFieldDelete" => Some(Self::OmitHeapFieldDelete),
+            "omit-global-insert" | "OmitGlobalInsert" => Some(Self::OmitGlobalInsert),
+            "omit-unscanned-fiber-conditional" | "OmitUnscannedFiberConditional" => {
+                Some(Self::OmitUnscannedFiberConditional)
+            }
+            "omit-black-alloc-during-mark" | "OmitBlackAllocDuringMark" => {
+                Some(Self::OmitBlackAllocDuringMark)
+            }
+            "omit-oldgen-card-mark" | "OmitOldGenCardMark" => Some(Self::OmitOldGenCardMark),
+            "omit-global-delete" | "OmitGlobalDelete" => Some(Self::OmitGlobalDelete),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StoreOrigin {
+    HeapField,
+    Global,
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug)]
 pub struct Vm {
@@ -388,6 +454,7 @@ pub struct Vm {
     cycle_max_colors: BTreeMap<u32, TriColor>,
     cycle_shaded_seqs: BTreeSet<u32>,
     cycle_mark_pops: u32,
+    barrier_mutation: BarrierMutation,
     #[cfg(any(test, feature = "fault_inject_test_only"))]
     bypass_write_barriers_test_only: bool,
 }
@@ -508,6 +575,7 @@ impl Vm {
             cycle_max_colors: BTreeMap::new(),
             cycle_shaded_seqs: BTreeSet::new(),
             cycle_mark_pops: 0,
+            barrier_mutation: BarrierMutation::None,
             #[cfg(any(test, feature = "fault_inject_test_only"))]
             bypass_write_barriers_test_only: false,
         })
@@ -595,6 +663,14 @@ impl Vm {
     #[cfg(any(test, feature = "fault_inject_test_only"))]
     pub fn set_bypass_write_barriers_test_only(&mut self, bypass: bool) {
         self.bypass_write_barriers_test_only = bypass;
+    }
+
+    pub fn set_barrier_mutation(&mut self, mutation: BarrierMutation) {
+        self.barrier_mutation = mutation;
+    }
+
+    pub const fn barrier_mutation(&self) -> BarrierMutation {
+        self.barrier_mutation
     }
 
     pub const fn policy(&self) -> CollectorPolicy {
@@ -963,7 +1039,7 @@ impl Vm {
                 self.counters.mutator_heap_global_stores += 1;
                 let new_val = src_reg.and_then(|r| self.fibers[f_idx].regs[usize::from(r)]);
                 let old_val = self.globals[usize::from(global_idx)];
-                self.run_write_barrier(fiber, op_idx, step, old_val, new_val);
+                self.run_write_barrier(StoreOrigin::Global, fiber, op_idx, step, old_val, new_val);
                 self.globals[usize::from(global_idx)] = new_val;
                 self.advance_pc(fiber);
             }
@@ -1021,11 +1097,21 @@ impl Vm {
                                 .arena
                                 .read_field(obj_ref, field_idx)
                                 .expect("validated occupied slot");
-                            self.run_write_barrier(fiber, op_idx, step, old_val, new_val);
+                            self.run_write_barrier(
+                                StoreOrigin::HeapField,
+                                fiber,
+                                op_idx,
+                                step,
+                                old_val,
+                                new_val,
+                            );
                             if let Some(gen_cfg) = self.arena.generational_config() {
                                 if obj_ref.slot >= gen_cfg.nursery_slots {
                                     self.counters.mutator_oldgen_field_stores += 1;
-                                    if gen_cfg.card_barrier_enabled {
+                                    if gen_cfg.card_barrier_enabled
+                                        && self.barrier_mutation
+                                            != BarrierMutation::OmitOldGenCardMark
+                                    {
                                         self.counters.card_barrier_writes += 1;
                                         if let Some(c_idx) =
                                             self.arena.card_index_for_slot(obj_ref.slot)
@@ -1795,7 +1881,15 @@ impl Vm {
             CollectorPhase::MarkStartStw
             | CollectorPhase::Marking
             | CollectorPhase::WaitingForMarkTerm
-            | CollectorPhase::MarkTermStw => self.policy.alloc_color_during_mark.to_tricolor(),
+            | CollectorPhase::MarkTermStw => {
+                if self.policy.alloc_color_during_mark == crate::arena::AllocMarkColor::Black
+                    && self.barrier_mutation == BarrierMutation::OmitBlackAllocDuringMark
+                {
+                    TriColor::White
+                } else {
+                    self.policy.alloc_color_during_mark.to_tricolor()
+                }
+            }
             CollectorPhase::Sweep { cursor } => {
                 let first_free = self
                     .arena
@@ -1813,6 +1907,7 @@ impl Vm {
 
     fn run_write_barrier(
         &mut self,
+        origin: StoreOrigin,
         fiber: u8,
         op_idx: u32,
         step: u32,
@@ -1831,80 +1926,101 @@ impl Vm {
             return;
         }
 
+        let omit_insert = (origin == StoreOrigin::HeapField
+            && self.barrier_mutation == BarrierMutation::OmitHeapFieldInsert)
+            || (origin == StoreOrigin::Global
+                && self.barrier_mutation == BarrierMutation::OmitGlobalInsert);
+        let omit_delete = (origin == StoreOrigin::HeapField
+            && self.barrier_mutation == BarrierMutation::OmitHeapFieldDelete)
+            || (origin == StoreOrigin::Global
+                && self.barrier_mutation == BarrierMutation::OmitGlobalDelete);
+
         match self.policy.barrier {
             HeapBarrierKind::None => {}
             HeapBarrierKind::DijkstraInsert => {
                 self.counters.tricolor_barrier_checks += 1;
-                if let Some(target) = new_val {
-                    if self.shade_object(
-                        target,
-                        ShadeCause::DijkstraHalf {
-                            fiber,
-                            op_idx,
-                            step,
-                        },
-                    ) {
-                        self.counters.tricolor_barrier_shades += 1;
+                if !omit_insert {
+                    if let Some(target) = new_val {
+                        if self.shade_object(
+                            target,
+                            ShadeCause::DijkstraHalf {
+                                fiber,
+                                op_idx,
+                                step,
+                            },
+                        ) {
+                            self.counters.tricolor_barrier_shades += 1;
+                        }
                     }
                 }
             }
             HeapBarrierKind::YuasaDelete => {
                 self.counters.tricolor_barrier_checks += 1;
-                if let Some(target) = old_val {
-                    if self.shade_object(
-                        target,
-                        ShadeCause::YuasaHalf {
-                            fiber,
-                            op_idx,
-                            step,
-                        },
-                    ) {
-                        self.counters.tricolor_barrier_shades += 1;
+                if !omit_delete {
+                    if let Some(target) = old_val {
+                        if self.shade_object(
+                            target,
+                            ShadeCause::YuasaHalf {
+                                fiber,
+                                op_idx,
+                                step,
+                            },
+                        ) {
+                            self.counters.tricolor_barrier_shades += 1;
+                        }
                     }
                 }
             }
             HeapBarrierKind::HybridUnconditional => {
                 self.counters.tricolor_barrier_checks += 1;
-                if let Some(target) = old_val {
-                    if self.shade_object(
-                        target,
-                        ShadeCause::YuasaHalf {
-                            fiber,
-                            op_idx,
-                            step,
-                        },
-                    ) {
-                        self.counters.tricolor_barrier_shades += 1;
+                if !omit_delete {
+                    if let Some(target) = old_val {
+                        if self.shade_object(
+                            target,
+                            ShadeCause::YuasaHalf {
+                                fiber,
+                                op_idx,
+                                step,
+                            },
+                        ) {
+                            self.counters.tricolor_barrier_shades += 1;
+                        }
                     }
                 }
-                if let Some(target) = new_val {
-                    if self.shade_object(
-                        target,
-                        ShadeCause::DijkstraHalf {
-                            fiber,
-                            op_idx,
-                            step,
-                        },
-                    ) {
-                        self.counters.tricolor_barrier_shades += 1;
+                if !omit_insert {
+                    if let Some(target) = new_val {
+                        if self.shade_object(
+                            target,
+                            ShadeCause::DijkstraHalf {
+                                fiber,
+                                op_idx,
+                                step,
+                            },
+                        ) {
+                            self.counters.tricolor_barrier_shades += 1;
+                        }
                     }
                 }
             }
             HeapBarrierKind::Go18HybridConditional => {
                 self.counters.tricolor_barrier_checks += 1;
-                if let Some(target) = old_val {
-                    if self.shade_object(
-                        target,
-                        ShadeCause::YuasaHalf {
-                            fiber,
-                            op_idx,
-                            step,
-                        },
-                    ) {
-                        self.counters.tricolor_barrier_shades += 1;
+                if !omit_delete {
+                    if let Some(target) = old_val {
+                        if self.shade_object(
+                            target,
+                            ShadeCause::YuasaHalf {
+                                fiber,
+                                op_idx,
+                                step,
+                            },
+                        ) {
+                            self.counters.tricolor_barrier_shades += 1;
+                        }
                     }
                 }
-                if self.fibers[usize::from(fiber)].barrier_scan_state == FiberScanState::Unscanned {
+                if self.fibers[usize::from(fiber)].barrier_scan_state == FiberScanState::Unscanned
+                    && self.barrier_mutation != BarrierMutation::OmitUnscannedFiberConditional
+                {
                     if let Some(target) = new_val {
                         if self.shade_object(
                             target,

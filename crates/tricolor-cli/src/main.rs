@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use tricolor_core::arena::AllocMarkColor;
+use tricolor_core::barrier_verifier::{format_barrier_verification_json, run_barrier_verification};
 use tricolor_core::bench::{format_bench_report_json, run_host_benchmark, BenchConfig};
 use tricolor_core::counterfactual::compare_counterfactual;
 use tricolor_core::fuzz::{
@@ -25,6 +26,7 @@ fn usage() -> &'static str {
      [--include-steps] [--compare-barrier <barrier>] [--compare-root-scan <atomic|incremental>] \
      [--compare-rescan <true|false>] [--compare-alloc-color <white|black>] [--json]\n  \
      tricolor-cli verify-corpus --fixtures-dir <dir> [--generic] [--json]\n  \
+     tricolor-cli verify-barriers [--json]\n  \
      tricolor-cli fuzz [--generational] [--seed <u64|0xhex>] [--completed-schedules <n>] [--negative-controls] \
      [--max-slots <n>] [--max-steps <n>] [--retain-failures-dir <dir>] [--json]\n  \
      tricolor-cli bench [--preset <id>] [--batches <n>] [--steps-per-batch <n>] [--warmup-steps <n>] [--json]\n"
@@ -281,6 +283,37 @@ fn verify_corpus_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+fn verify_barriers_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let mut json_out = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json_out = true,
+            other => return Err(format!("unexpected argument to `verify-barriers`: {other}")),
+        }
+    }
+
+    let report =
+        run_barrier_verification().map_err(|err| format!("barrier verify error: {err}"))?;
+    if json_out {
+        println!("{}", format_barrier_verification_json(&report));
+    } else {
+        println!(
+            "verify-barriers baselines_sound={} mutants_killed={}/{} kill_rate_bps={} global_delete_probe_faults={}",
+            report.all_baselines_sound,
+            report.mutants_killed,
+            report.mutants_tested,
+            report.kill_rate_bps,
+            report.global_delete_probe.safety_faults,
+        );
+    }
+
+    if report.is_green() {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Ok(ExitCode::from(1))
+    }
+}
+
 fn parse_u64_seed(raw: &str) -> Result<u64, String> {
     if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
         u64::from_str_radix(hex, 16).map_err(|_| format!("invalid hex seed: {raw}"))
@@ -511,6 +544,7 @@ fn main() -> ExitCode {
     let outcome = match subcmd {
         "run" => run_cmd(&args[1..]),
         "verify-corpus" => verify_corpus_cmd(&args[1..]),
+        "verify-barriers" => verify_barriers_cmd(&args[1..]),
         "fuzz" => fuzz_cmd(&args[1..]),
         "bench" => bench_cmd(&args[1..]),
         "--help" | "-h" | "help" => {
@@ -595,5 +629,14 @@ mod tests {
             "--json".into(),
         ];
         assert_eq!(bench_cmd(&args), Ok(ExitCode::SUCCESS));
+    }
+
+    #[test]
+    fn cli_verify_barriers_cmd_succeeds_and_rejects_unknown_flag() {
+        assert_eq!(
+            verify_barriers_cmd(&["--json".into()]),
+            Ok(ExitCode::SUCCESS)
+        );
+        assert!(verify_barriers_cmd(&["--bogus".into()]).is_err());
     }
 }
