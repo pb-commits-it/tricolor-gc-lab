@@ -26,5 +26,7 @@ pub mod replay;
 pub mod rng;
 pub mod step_projection;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod trace_analyzer;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ui_view;
 pub mod vm;

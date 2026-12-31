@@ -895,7 +895,7 @@ pub fn decode_mutator_op_public(
     decode_mutator_op_json(val, active_fibers)
 }
 
-fn decode_policy_json(val: &JsonValue) -> Result<CollectorPolicy, JsonError> {
+pub(crate) fn decode_policy_json(val: &JsonValue) -> Result<CollectorPolicy, JsonError> {
     let obj = val.as_object()?;
     check_allowed_fields(
         obj,
@@ -1206,19 +1206,16 @@ pub(crate) fn encode_tape_arena_json(tape: &ScheduleTape) -> JsonValue {
     JsonValue::Object(arena_obj)
 }
 
-fn encode_replay_bundle_json(policy: CollectorPolicy, tape: &ScheduleTape) -> JsonValue {
-    let mut root = BTreeMap::new();
-    root.insert("schema_version".into(), JsonValue::Int(1));
-    root.insert("policy".into(), encode_policy_json(policy));
-    root.insert("arena".into(), encode_tape_arena_json(tape));
-    let progs: Vec<JsonValue> = tape
-        .fiber_programs
+pub(crate) fn encode_fiber_programs_json(fiber_programs: &[Vec<LegalMutatorOp>]) -> JsonValue {
+    let progs: Vec<JsonValue> = fiber_programs
         .iter()
         .map(|prog| JsonValue::Array(prog.iter().copied().map(encode_mutator_op_json).collect()))
         .collect();
-    root.insert("fiber_programs".into(), JsonValue::Array(progs));
-    let actors: Vec<JsonValue> = tape
-        .actor_slots
+    JsonValue::Array(progs)
+}
+
+pub(crate) fn encode_actor_slots_json(actor_slots: &[ActorSlot]) -> JsonValue {
+    let actors: Vec<JsonValue> = actor_slots
         .iter()
         .map(|a| match *a {
             ActorSlot::Collector => JsonValue::Str("C".into()),
@@ -1227,11 +1224,26 @@ fn encode_replay_bundle_json(policy: CollectorPolicy, tape: &ScheduleTape) -> Js
             ActorSlot::EditMutator { fiber } => JsonValue::Str(format!("E{fiber}")),
         })
         .collect();
-    root.insert("actor_slots".into(), JsonValue::Array(actors));
+    JsonValue::Array(actors)
+}
+
+fn encode_replay_bundle_json(policy: CollectorPolicy, tape: &ScheduleTape) -> JsonValue {
+    let mut root = BTreeMap::new();
+    root.insert("schema_version".into(), JsonValue::Int(1));
+    root.insert("policy".into(), encode_policy_json(policy));
+    root.insert("arena".into(), encode_tape_arena_json(tape));
+    root.insert(
+        "fiber_programs".into(),
+        encode_fiber_programs_json(&tape.fiber_programs),
+    );
+    root.insert(
+        "actor_slots".into(),
+        encode_actor_slots_json(&tape.actor_slots),
+    );
     JsonValue::Object(root)
 }
 
-fn decode_schedule_components(
+pub(crate) fn decode_schedule_components(
     arena_val: &JsonValue,
     progs_val: &JsonValue,
     actors_val: &JsonValue,

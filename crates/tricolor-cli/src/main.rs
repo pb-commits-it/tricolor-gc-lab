@@ -1,13 +1,14 @@
 #![forbid(unsafe_code)]
 
 use std::env;
+use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
 use tricolor_core::arena::AllocMarkColor;
 use tricolor_core::barrier_verifier::{format_barrier_verification_json, run_barrier_verification};
 use tricolor_core::bench::{format_bench_report_json, run_host_benchmark, BenchConfig};
-use tricolor_core::counterfactual::compare_counterfactual;
+use tricolor_core::counterfactual::{compare_counterfactual, resimulate_for_policy};
 use tricolor_core::fuzz::{
     format_fuzz_report_json, format_generational_fuzz_report_json, run_fuzz_suite,
     run_generational_fuzz_suite, FuzzConfig, GenerationalFuzzConfig,
@@ -22,6 +23,11 @@ use tricolor_core::replay::{
     format_corpus_summary_json, format_run_report_detailed_json, run_preset_session,
     verify_corpus_dir, verify_official_corpus_dir, SimSession,
 };
+use tricolor_core::trace_analyzer::{
+    analyze_tape_latency, export_heap_graph_trace, format_tail_latency_report_json,
+    format_trace_replay_report_json, parse_and_replay_trace_v2_json,
+    serialize_trace_v2_json_bounded, MAX_TRACE_V2_BYTES,
+};
 
 fn usage() -> &'static str {
     "Usage:\n  \
@@ -34,6 +40,9 @@ fn usage() -> &'static str {
      tricolor-cli pace [--seed <u64|0xhex>] [--strategy <stw-batch|fixed|assist|compare>] \
      [--card-shift <2|3>] [--total-slots <n>] [--nursery-slots <n>] [--mutator-ops <n>] \
      [--max-steps <n>] [--barrier <none|dijkstra|yuasa|hybrid-unconditional|go18-hybrid>] [--json]\n  \
+     tricolor-cli trace export --preset <id> [--barrier <...>] [--out <path>] [--json]\n  \
+     tricolor-cli trace replay --in <path> [--expect-root <64-lowercase-hex>] [--json]\n  \
+     tricolor-cli trace analyze --preset <id> [--barrier <...>] [--windows <csv>] [--json]\n  \
      tricolor-cli fuzz [--generational] [--seed <u64|0xhex>] [--completed-schedules <n>] [--negative-controls] \
      [--max-slots <n>] [--max-steps <n>] [--retain-failures-dir <dir>] [--json]\n  \
      tricolor-cli bench [--preset <id>] [--batches <n>] [--steps-per-batch <n>] [--warmup-steps <n>] [--json]\n"
@@ -480,6 +489,244 @@ fn pace_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+fn resolve_preset_and_policy(
+    preset_slug: &str,
+    barrier_override: Option<HeapBarrierKind>,
+) -> Result<(tricolor_core::counterfactual::ScheduleTape, CollectorPolicy), String> {
+    let preset_id = PresetId::from_slug(preset_slug)
+        .ok_or_else(|| format!("unknown preset `{preset_slug}`"))?;
+    let spec = build_preset(preset_id);
+    let target_policy = match barrier_override {
+        Some(b) => default_policy_for_barrier(b),
+        None => spec.default_policy,
+    };
+    let tape = if target_policy == spec.default_policy {
+        spec.tape
+    } else {
+        let (adapted, _) =
+            resimulate_for_policy(&spec.tape, Some(spec.default_policy), target_policy, true)?;
+        let mut adapted_tape = spec.tape;
+        adapted_tape.actor_slots = adapted.executed_actor_slots;
+        adapted_tape
+    };
+    Ok((tape, target_policy))
+}
+
+fn parse_windows_csv(raw: &str) -> Result<Vec<u32>, String> {
+    let mut out = Vec::new();
+    for part in raw.split(',') {
+        let trimmed = part.trim();
+        if trimmed.is_empty() {
+            return Err(format!("empty window entry in --windows `{raw}`"));
+        }
+        let w = trimmed
+            .parse::<u32>()
+            .map_err(|_| format!("invalid window integer `{trimmed}` in --windows"))?;
+        out.push(w);
+    }
+    Ok(out)
+}
+
+fn trace_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let Some(action) = args.first().map(String::as_str) else {
+        return Err("missing trace action (`export`, `replay`, or `analyze`)".to_string());
+    };
+    let rest = &args[1..];
+    match action {
+        "export" => {
+            let mut preset_raw: Option<String> = None;
+            let mut barrier_override: Option<HeapBarrierKind> = None;
+            let mut out_path: Option<String> = None;
+            let mut json_out = false;
+
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--preset" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --preset".to_string())?;
+                        preset_raw = Some(val.clone());
+                    }
+                    "--barrier" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --barrier".to_string())?;
+                        barrier_override = Some(parse_barrier(val)?);
+                    }
+                    "--out" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --out".to_string())?;
+                        out_path = Some(val.clone());
+                    }
+                    "--json" => json_out = true,
+                    other => return Err(format!("unexpected argument to `trace export`: {other}")),
+                }
+                idx += 1;
+            }
+
+            let preset_slug = preset_raw.ok_or_else(|| "--preset <id> is required".to_string())?;
+            let (tape, policy) = resolve_preset_and_policy(&preset_slug, barrier_override)?;
+            let trace = export_heap_graph_trace(&tape, policy)?;
+            let payload = serialize_trace_v2_json_bounded(&trace)?;
+
+            if let Some(ref path) = out_path {
+                fs::write(path, &payload)
+                    .map_err(|e| format!("failed writing trace to `{path}`: {e}"))?;
+                if json_out {
+                    println!(
+                        "{{\"out\":\"{}\",\"bytes\":{},\"steps\":{},\"trace_root_digest_hex\":\"{}\"}}",
+                        path.replace('\\', "\\\\").replace('"', "\\\""),
+                        payload.len(),
+                        trace.steps.len(),
+                        trace.trace_root_digest_hex
+                    );
+                } else {
+                    println!(
+                        "trace export out={} bytes={} steps={} root={}",
+                        path,
+                        payload.len(),
+                        trace.steps.len(),
+                        trace.trace_root_digest_hex
+                    );
+                }
+            } else {
+                println!("{payload}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "replay" => {
+            let mut in_path: Option<String> = None;
+            let mut expect_root: Option<String> = None;
+            let mut json_out = false;
+
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--in" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --in".to_string())?;
+                        in_path = Some(val.clone());
+                    }
+                    "--expect-root" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --expect-root".to_string())?;
+                        expect_root = Some(val.clone());
+                    }
+                    "--json" => json_out = true,
+                    other => return Err(format!("unexpected argument to `trace replay`: {other}")),
+                }
+                idx += 1;
+            }
+
+            let path = in_path.ok_or_else(|| "--in <path> is required".to_string())?;
+            let meta = fs::metadata(&path)
+                .map_err(|e| format!("failed inspecting trace file `{path}`: {e}"))?;
+            if meta.len() > MAX_TRACE_V2_BYTES as u64 {
+                eprintln!(
+                    "trace replay failed: file size {} exceeds {MAX_TRACE_V2_BYTES}-byte cap",
+                    meta.len()
+                );
+                return Ok(ExitCode::from(1));
+            }
+            let raw = fs::read_to_string(&path)
+                .map_err(|e| format!("failed reading trace file `{path}`: {e}"))?;
+
+            match parse_and_replay_trace_v2_json(&raw, expect_root.as_deref()) {
+                Ok(report) => {
+                    if json_out {
+                        println!("{}", format_trace_replay_report_json(&report));
+                    } else {
+                        println!(
+                            "trace replay verified={} steps={} root={}",
+                            report.verified, report.steps_verified, report.trace_root_digest_hex
+                        );
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                Err(err) => {
+                    if json_out {
+                        println!(
+                            "{{\"verified\":false,\"error\":\"{}\"}}",
+                            err.to_string().replace('\\', "\\\\").replace('"', "\\\"")
+                        );
+                    } else {
+                        eprintln!("trace replay failed: {err}");
+                    }
+                    Ok(ExitCode::from(1))
+                }
+            }
+        }
+        "analyze" => {
+            let mut preset_raw: Option<String> = None;
+            let mut barrier_override: Option<HeapBarrierKind> = None;
+            let mut windows: Vec<u32> = vec![4, 8, 16, 32, 64];
+            let mut json_out = false;
+
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--preset" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --preset".to_string())?;
+                        preset_raw = Some(val.clone());
+                    }
+                    "--barrier" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --barrier".to_string())?;
+                        barrier_override = Some(parse_barrier(val)?);
+                    }
+                    "--windows" => {
+                        idx += 1;
+                        let val = rest
+                            .get(idx)
+                            .ok_or_else(|| "missing value for --windows".to_string())?;
+                        windows = parse_windows_csv(val)?;
+                    }
+                    "--json" => json_out = true,
+                    other => {
+                        return Err(format!("unexpected argument to `trace analyze`: {other}"))
+                    }
+                }
+                idx += 1;
+            }
+
+            let preset_slug = preset_raw.ok_or_else(|| "--preset <id> is required".to_string())?;
+            let (tape, policy) = resolve_preset_and_policy(&preset_slug, barrier_override)?;
+            let report = analyze_tape_latency(&tape, policy, &windows)?;
+            if json_out {
+                println!("{}", format_tail_latency_report_json(&report));
+            } else {
+                println!(
+                    "trace analyze preset={} steps={} mutator_ops={} stw_ops={} pause_max={} ttsp_max={}",
+                    preset_slug,
+                    report.total_steps,
+                    report.productive_mutator_ops,
+                    report.total_stw_ops,
+                    report.pause_max_ops,
+                    report.ttsp_max_ops,
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        other => Err(format!(
+            "unknown trace action `{other}` (expected `export`, `replay`, or `analyze`)"
+        )),
+    }
+}
+
 fn parse_u64_seed(raw: &str) -> Result<u64, String> {
     if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
         u64::from_str_radix(hex, 16).map_err(|_| format!("invalid hex seed: {raw}"))
@@ -712,6 +959,7 @@ fn main() -> ExitCode {
         "verify-corpus" => verify_corpus_cmd(&args[1..]),
         "verify-barriers" => verify_barriers_cmd(&args[1..]),
         "pace" => pace_cmd(&args[1..]),
+        "trace" => trace_cmd(&args[1..]),
         "fuzz" => fuzz_cmd(&args[1..]),
         "bench" => bench_cmd(&args[1..]),
         "--help" | "-h" | "help" => {
@@ -819,5 +1067,69 @@ mod tests {
         assert_eq!(pace_cmd(&args), Ok(ExitCode::SUCCESS));
         assert!(pace_cmd(&["--mutator-ops".into(), "4097".into()]).is_err());
         assert!(pace_cmd(&["--card-shift".into(), "4".into()]).is_err());
+    }
+
+    #[test]
+    fn cli_trace_export_replay_and_analyze_roundtrip_with_expect_root() {
+        let tmp_dir =
+            std::env::temp_dir().join(format!("tricolor-cli-trace-test-{}", std::process::id()));
+        let _ = fs::create_dir_all(&tmp_dir);
+        let trace_path = tmp_dir.join("t1.trace.json");
+        let path_str = trace_path.to_string_lossy().into_owned();
+
+        let export_args = vec![
+            "export".into(),
+            "--preset".into(),
+            "lost-object-uaf".into(),
+            "--barrier".into(),
+            "dijkstra".into(),
+            "--out".into(),
+            path_str.clone(),
+            "--json".into(),
+        ];
+        assert_eq!(trace_cmd(&export_args), Ok(ExitCode::SUCCESS));
+
+        let raw = fs::read_to_string(&trace_path).expect("read exported trace");
+        let rep = parse_and_replay_trace_v2_json(&raw, None).expect("verify exported trace");
+
+        let replay_ok = vec![
+            "replay".into(),
+            "--in".into(),
+            path_str.clone(),
+            "--expect-root".into(),
+            rep.trace_root_digest_hex,
+            "--json".into(),
+        ];
+        assert_eq!(trace_cmd(&replay_ok), Ok(ExitCode::SUCCESS));
+
+        let replay_bad = vec![
+            "replay".into(),
+            "--in".into(),
+            path_str,
+            "--expect-root".into(),
+            "0".repeat(64),
+            "--json".into(),
+        ];
+        assert_eq!(trace_cmd(&replay_bad), Ok(ExitCode::from(1)));
+
+        let analyze_ok = vec![
+            "analyze".into(),
+            "--preset".into(),
+            "lost-object-uaf".into(),
+            "--windows".into(),
+            "4,8,16".into(),
+            "--json".into(),
+        ];
+        assert_eq!(trace_cmd(&analyze_ok), Ok(ExitCode::SUCCESS));
+        assert!(trace_cmd(&[
+            "analyze".into(),
+            "--preset".into(),
+            "lost-object-uaf".into(),
+            "--windows".into(),
+            "0".into(),
+        ])
+        .is_err());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

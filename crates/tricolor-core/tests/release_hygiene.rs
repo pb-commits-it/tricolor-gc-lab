@@ -230,6 +230,7 @@ fn zero_external_deps_and_descriptive_test_suite_layout() {
         "release_hygiene.rs",
         "safepoint_and_fuzzer_regression.rs",
         "session_edit_and_bounds.rs",
+        "trace_replay_and_latency_regression.rs",
         "ui_session_regression.rs",
     ];
     let mut actual_integration_tests: Vec<String> = fs::read_dir(&tests_dir)

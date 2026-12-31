@@ -421,12 +421,15 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Parses bounded, strict JSON (`<= 256 KiB`, `depth <= 16`, duplicate keys and floats rejected).
-pub fn parse_strict_json(raw: &str) -> Result<JsonValue, JsonError> {
-    if raw.len() > MAX_JSON_BYTES {
+/// Parses bounded, strict JSON (`<= max_bytes`, `depth <= 16`, duplicate keys and floats rejected).
+pub fn parse_strict_json_with_max_bytes(
+    raw: &str,
+    max_bytes: usize,
+) -> Result<JsonValue, JsonError> {
+    if raw.len() > max_bytes {
         return Err(JsonError::ByteBudgetExceeded {
             actual: raw.len(),
-            max: MAX_JSON_BYTES,
+            max: max_bytes,
         });
     }
     let mut parser = Parser::new(raw);
@@ -439,6 +442,11 @@ pub fn parse_strict_json(raw: &str) -> Result<JsonValue, JsonError> {
         });
     }
     Ok(val)
+}
+
+/// Parses bounded, strict JSON (`<= 256 KiB`, `depth <= 16`, duplicate keys and floats rejected).
+pub fn parse_strict_json(raw: &str) -> Result<JsonValue, JsonError> {
+    parse_strict_json_with_max_bytes(raw, MAX_JSON_BYTES)
 }
 
 pub fn write_escaped_json_str(out: &mut String, s: &str) {
