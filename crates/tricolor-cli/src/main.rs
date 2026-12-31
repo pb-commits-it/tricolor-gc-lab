@@ -12,6 +12,10 @@ use tricolor_core::fuzz::{
     format_fuzz_report_json, format_generational_fuzz_report_json, run_fuzz_suite,
     run_generational_fuzz_suite, FuzzConfig, GenerationalFuzzConfig,
 };
+use tricolor_core::pacer::{
+    compare_pacing_strategies, format_pacing_comparison_json, format_pacing_report_json,
+    run_paced_simulation, PacingStrategy, PacingWorkloadConfig,
+};
 use tricolor_core::policy::{CollectorPolicy, HeapBarrierKind, RootScanMode};
 use tricolor_core::presets::{build_preset, PresetId};
 use tricolor_core::replay::{
@@ -27,6 +31,9 @@ fn usage() -> &'static str {
      [--compare-rescan <true|false>] [--compare-alloc-color <white|black>] [--json]\n  \
      tricolor-cli verify-corpus --fixtures-dir <dir> [--generic] [--json]\n  \
      tricolor-cli verify-barriers [--json]\n  \
+     tricolor-cli pace [--seed <u64|0xhex>] [--strategy <stw-batch|fixed|assist|compare>] \
+     [--card-shift <2|3>] [--total-slots <n>] [--nursery-slots <n>] [--mutator-ops <n>] \
+     [--max-steps <n>] [--barrier <none|dijkstra|yuasa|hybrid-unconditional|go18-hybrid>] [--json]\n  \
      tricolor-cli fuzz [--generational] [--seed <u64|0xhex>] [--completed-schedules <n>] [--negative-controls] \
      [--max-slots <n>] [--max-steps <n>] [--retain-failures-dir <dir>] [--json]\n  \
      tricolor-cli bench [--preset <id>] [--batches <n>] [--steps-per-batch <n>] [--warmup-steps <n>] [--json]\n"
@@ -314,6 +321,165 @@ fn verify_barriers_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+fn default_policy_for_barrier(barrier: HeapBarrierKind) -> CollectorPolicy {
+    match barrier {
+        HeapBarrierKind::DijkstraInsert => CollectorPolicy {
+            barrier,
+            root_scan: RootScanMode::AtomicAllStacksStw,
+            mark_term_rescan_stacks: true,
+            alloc_color_during_mark: AllocMarkColor::White,
+        },
+        HeapBarrierKind::None
+        | HeapBarrierKind::YuasaDelete
+        | HeapBarrierKind::HybridUnconditional
+        | HeapBarrierKind::Go18HybridConditional => CollectorPolicy {
+            barrier,
+            root_scan: RootScanMode::AtomicAllStacksStw,
+            mark_term_rescan_stacks: false,
+            alloc_color_during_mark: AllocMarkColor::Black,
+        },
+    }
+}
+
+fn pace_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let mut cfg = PacingWorkloadConfig::default();
+    let mut strategy_raw = "compare".to_string();
+    let mut json_out = false;
+
+    let mut idx = 0;
+    while idx < args.len() {
+        match args[idx].as_str() {
+            "--seed" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --seed".to_string())?;
+                cfg.seed = parse_u64_seed(val)?;
+            }
+            "--strategy" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --strategy".to_string())?;
+                strategy_raw = val.clone();
+            }
+            "--card-shift" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --card-shift".to_string())?;
+                cfg.card_shift = val
+                    .parse::<u8>()
+                    .map_err(|_| format!("invalid --card-shift: {val}"))?;
+            }
+            "--total-slots" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --total-slots".to_string())?;
+                cfg.total_slots = val
+                    .parse::<u16>()
+                    .map_err(|_| format!("invalid --total-slots: {val}"))?;
+            }
+            "--nursery-slots" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --nursery-slots".to_string())?;
+                cfg.nursery_slots = val
+                    .parse::<u16>()
+                    .map_err(|_| format!("invalid --nursery-slots: {val}"))?;
+            }
+            "--mutator-ops" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --mutator-ops".to_string())?;
+                cfg.target_mutator_ops = val
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --mutator-ops: {val}"))?;
+            }
+            "--max-steps" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --max-steps".to_string())?;
+                cfg.max_steps = val
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --max-steps: {val}"))?;
+            }
+            "--barrier" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --barrier".to_string())?;
+                cfg.policy = default_policy_for_barrier(parse_barrier(val)?);
+            }
+            "--json" => {
+                json_out = true;
+            }
+            other => return Err(format!("unexpected argument to `pace`: {other}")),
+        }
+        idx += 1;
+    }
+
+    match strategy_raw.as_str() {
+        "compare" => {
+            cfg.validate()?;
+            let cmp = compare_pacing_strategies(&cfg)?;
+            if json_out {
+                println!("{}", format_pacing_comparison_json(&cmp));
+            } else {
+                println!(
+                    "pace compare seed=0x{:016x} stw_burst={} assist_burst={} shift2_scanned={} shift3_scanned={} is_green={}",
+                    cmp.seed,
+                    cmp.stw_batch.max_contiguous_gc_burst_ops,
+                    cmp.proportional_assist.max_contiguous_gc_burst_ops,
+                    cmp.card_shift_2.old_slots_scanned,
+                    cmp.card_shift_3.old_slots_scanned,
+                    cmp.is_green(),
+                );
+            }
+            if cmp.is_green() {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::from(1))
+            }
+        }
+        "stw-batch" | "fixed" | "assist" => {
+            cfg.strategy = match strategy_raw.as_str() {
+                "stw-batch" => PacingStrategy::default_stw_batch(),
+                "fixed" => PacingStrategy::default_fixed_interleave(),
+                _ => PacingStrategy::default_proportional_assist(),
+            };
+            cfg.validate()?;
+            let rep = run_paced_simulation(&cfg)?;
+            if json_out {
+                println!("{}", format_pacing_report_json(&rep));
+            } else {
+                println!(
+                    "pace strategy={} stop={} steps={} mutator_ops={} major={} minor={} burst={} safety_faults={} precision_faults={}",
+                    rep.strategy_name,
+                    rep.stop_reason.as_str(),
+                    rep.total_steps,
+                    rep.mutator_ops_completed,
+                    rep.major_cycles_completed,
+                    rep.minor_scavenges_completed,
+                    rep.max_contiguous_gc_burst_ops,
+                    rep.safety_faults,
+                    rep.precision_faults,
+                );
+            }
+            if rep.is_sound_green() {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::from(1))
+            }
+        }
+        other => Err(format!("unknown --strategy value: {other}")),
+    }
+}
+
 fn parse_u64_seed(raw: &str) -> Result<u64, String> {
     if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
         u64::from_str_radix(hex, 16).map_err(|_| format!("invalid hex seed: {raw}"))
@@ -545,6 +711,7 @@ fn main() -> ExitCode {
         "run" => run_cmd(&args[1..]),
         "verify-corpus" => verify_corpus_cmd(&args[1..]),
         "verify-barriers" => verify_barriers_cmd(&args[1..]),
+        "pace" => pace_cmd(&args[1..]),
         "fuzz" => fuzz_cmd(&args[1..]),
         "bench" => bench_cmd(&args[1..]),
         "--help" | "-h" | "help" => {
@@ -638,5 +805,19 @@ mod tests {
             Ok(ExitCode::SUCCESS)
         );
         assert!(verify_barriers_cmd(&["--bogus".into()]).is_err());
+    }
+
+    #[test]
+    fn cli_pace_cmd_compares_strategies_and_rejects_invalid_bounds() {
+        let args = vec![
+            "--strategy".into(),
+            "compare".into(),
+            "--seed".into(),
+            "0x5EED2026".into(),
+            "--json".into(),
+        ];
+        assert_eq!(pace_cmd(&args), Ok(ExitCode::SUCCESS));
+        assert!(pace_cmd(&["--mutator-ops".into(), "4097".into()]).is_err());
+        assert!(pace_cmd(&["--card-shift".into(), "4".into()]).is_err());
     }
 }

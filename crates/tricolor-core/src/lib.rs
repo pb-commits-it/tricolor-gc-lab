@@ -17,6 +17,8 @@ pub mod json;
 pub mod monitor;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod oracle;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod pacer;
 pub mod policy;
 pub mod presets;
 #[cfg(not(target_arch = "wasm32"))]
