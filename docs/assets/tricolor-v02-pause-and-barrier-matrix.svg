@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="640" viewBox="0 0 1120 640" role="img" aria-label="tricolor-gc-lab v0.2.0 barrier mutant kill matrix and pacing MMU telemetry">
+  <defs>
+    <style>
+      .bg { fill: #f8f7f4; }
+      .panel { fill: #ffffff; stroke: #d4d0c8; stroke-width: 1.5; rx: 10; }
+      .title { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 21px; font-weight: 700; fill: #182026; }
+      .subtitle { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 13px; fill: #4a5560; }
+      .hdr { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 14px; font-weight: 700; fill: #182026; }
+      .th { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 11px; font-weight: 700; fill: #334e68; }
+      .td { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; fill: #1f2933; }
+      .ok { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; fill: #1d6f42; }
+      .label { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 12px; fill: #2c353d; }
+      .bar-stw { fill: #b83227; }
+      .bar-fix { fill: #c67d1b; }
+      .bar-ast { fill: #2b6cb0; }
+      .bar-s2 { fill: #2f855a; }
+      .bar-s3 { fill: #805ad5; }
+      .grid { stroke: #e4e7eb; stroke-width: 1; }
+      .axis { stroke: #616e7c; stroke-width: 1.2; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1120" height="640" />
+
+  <text class="title" x="32" y="40">tricolor-gc-lab v0.2.0 — Deterministic Track A Barrier Kill Matrix, Pacing &amp; Card-Shift Telemetry</text>
+  <text class="subtitle" x="32" y="60">Reproducible integer-modeled metrics (seed 0x5EED2026, 32 slots, 8 nursery slots) · Zero floating-point nondeterminism</text>
+
+  <!-- Panel 1: 6/6 Single-Site Barrier-Omission Mutant Kill Matrix -->
+  <rect class="panel" x="32" y="78" width="1056" height="236" />
+  <text class="hdr" x="50" y="104">1. Single-Site Barrier-Omission Mutant Kill Matrix (6/6 Killed · 10,000 bps · Untagged TRICOLOR_STATE_V1 Witnesses)</text>
+
+  <line class="axis" x1="50" y1="126" x2="1070" y2="126" />
+  <text class="th" x="52" y="121">Mutant</text>
+  <text class="th" x="285" y="121">Target Barrier Family</text>
+  <text class="th" x="470" y="121">Witness Workload</text>
+  <text class="th" x="688" y="121">Div Step</text>
+  <text class="th" x="768" y="121">Fault Step</text>
+  <text class="th" x="855" y="121">Classified Fault (seq)</text>
+  <text class="th" x="1020" y="121">Status</text>
+
+  <text class="td" x="52" y="148">OmitHeapFieldInsert</text>
+  <text class="td" x="285" y="148">DijkstraInsert-IU</text>
+  <text class="td" x="470" y="148">lost-object-uaf (adapted)</text>
+  <text class="td" x="698" y="148">t = 9</text>
+  <text class="td" x="778" y="148">t = 19</text>
+  <text class="td" x="855" y="148">SweptLiveObject (2)</text>
+  <text class="ok" x="1020" y="148">KILLED</text>
+  <line class="grid" x1="50" y1="156" x2="1070" y2="156" />
+
+  <text class="td" x="52" y="174">OmitHeapFieldDelete</text>
+  <text class="td" x="285" y="174">YuasaDelete-SATB</text>
+  <text class="td" x="470" y="174">lost-object-uaf (adapted)</text>
+  <text class="td" x="698" y="174">t = 10</text>
+  <text class="td" x="778" y="174">t = 18</text>
+  <text class="td" x="855" y="174">SweptLiveObject (2)</text>
+  <text class="ok" x="1020" y="174">KILLED</text>
+  <line class="grid" x1="50" y1="182" x2="1070" y2="182" />
+
+  <text class="td" x="52" y="200">OmitGlobalInsert</text>
+  <text class="td" x="285" y="200">DijkstraInsert-IU</text>
+  <text class="td" x="470" y="200">global-insert-hide</text>
+  <text class="td" x="698" y="200">t = 7</text>
+  <text class="td" x="778" y="200">t = 17</text>
+  <text class="td" x="855" y="200">SweptLiveObject (2)</text>
+  <text class="ok" x="1020" y="200">KILLED</text>
+  <line class="grid" x1="50" y1="208" x2="1070" y2="208" />
+
+  <text class="td" x="52" y="226">OmitUnscannedFiberConditional</text>
+  <text class="td" x="285" y="226">Go18HybridConditional</text>
+  <text class="td" x="470" y="226">stack-hide-drop-dijkstra</text>
+  <text class="td" x="698" y="226">t = 8</text>
+  <text class="td" x="778" y="226">t = 16</text>
+  <text class="td" x="855" y="226">SweptLiveObject (1)</text>
+  <text class="ok" x="1020" y="226">KILLED</text>
+  <line class="grid" x1="50" y1="234" x2="1070" y2="234" />
+
+  <text class="td" x="52" y="252">OmitBlackAllocDuringMark</text>
+  <text class="td" x="285" y="252">YuasaDelete-SATB</text>
+  <text class="td" x="470" y="252">alloc-white-into-black-heap</text>
+  <text class="td" x="698" y="252">t = 8</text>
+  <text class="td" x="778" y="252">t = 16</text>
+  <text class="td" x="855" y="252">SweptLiveObject (1)</text>
+  <text class="ok" x="1020" y="252">KILLED</text>
+  <line class="grid" x1="50" y1="260" x2="1070" y2="260" />
+
+  <text class="td" x="52" y="278">OmitOldGenCardMark</text>
+  <text class="td" x="285" y="278">GenerationalCardMark</text>
+  <text class="td" x="470" y="278">nursery-card-table / alias</text>
+  <text class="td" x="698" y="278">t = 3</text>
+  <text class="td" x="778" y="278">t = 9 / 8</text>
+  <text class="td" x="855" y="278">Swept / StaleAlias (5)</text>
+  <text class="ok" x="1020" y="278">KILLED</text>
+  <line class="grid" x1="50" y1="286" x2="1070" y2="286" />
+
+  <text class="td" x="52" y="304">OmitGlobalDelete (Probe)</text>
+  <text class="td" x="285" y="304">All 16 Sound Cells</text>
+  <text class="td" x="470" y="304">global-delete-probe</text>
+  <text class="td" x="698" y="304">t = 9</text>
+  <text class="td" x="778" y="304">none (0)</text>
+  <text class="td" x="855" y="304">Safety-equiv, obs-diff</text>
+  <text class="ok" x="1020" y="304">16/16 OK</text>
+
+  <!-- Panel 2: Work-Conserving Pacing & Single-CPU MMU Comparison -->
+  <rect class="panel" x="32" y="334" width="532" height="278" />
+  <text class="hdr" x="50" y="360">2. Work-Conserving Pacer Burst &amp; Single-CPU MMU (W=32)</text>
+  <text class="subtitle" x="50" y="378">Target 180 mutator ops · 0 safety/precision faults · STW pause max = 2 ops</text>
+
+  <!-- Max Contiguous GC Burst horizontal bars (scale: 1 op = 8.5 px) -->
+  <text class="th" x="50" y="406">Max Contiguous Collector Burst (lower = smoother incremental pacing)</text>
+
+  <text class="label" x="50" y="434">stw-batch</text>
+  <rect class="bar-stw" x="140" y="420" width="281" height="20" rx="3" />
+  <text class="td" x="430" y="434">33 ops (844 steps)</text>
+
+  <text class="label" x="50" y="466">fixed (1:1)</text>
+  <rect class="bar-fix" x="140" y="452" width="264" height="20" rx="3" />
+  <text class="td" x="413" y="466">31 ops (385 steps)</text>
+
+  <text class="label" x="50" y="498">assist</text>
+  <rect class="bar-ast" x="140" y="484" width="162" height="20" rx="3" />
+  <text class="td" x="311" y="498">19 ops (-42% burst)</text>
+
+  <!-- Single-CPU Step-Interleaving MMU at W=32 ops -->
+  <text class="th" x="50" y="534">Single-CPU Step-Interleaving MMU (Minimum Mutator Util, W = 32 ops)</text>
+  <text class="td" x="50" y="556">stw-batch :  min MMU(32) = 0.00% (0 bps)    · 13 major / 3 minor</text>
+  <text class="td" x="50" y="576">fixed     :  min MMU(32) = 3.12% (312 bps)  ·  4 major / 3 minor</text>
+  <text class="td" x="50" y="596">assist    :  min MMU(32) = 9.37% (937 bps)  ·  5 major / 3 minor</text>
+
+  <!-- Panel 3: Card-Shift 2 vs 3 Remembered-Set Tradeoff -->
+  <rect class="panel" x="584" y="334" width="504" height="278" />
+  <text class="hdr" x="602" y="360">3. Generational Card-Shift Remembered-Set Scan Overhead</text>
+  <text class="subtitle" x="602" y="378">Identical 434-step schedule (pacer consumes zero card-granular signals)</text>
+
+  <text class="th" x="602" y="408">OldGen Slots Scanned During Minor Scavenges (3 scavenges)</text>
+
+  <text class="label" x="602" y="440">card_shift = 2</text>
+  <text class="subtitle" x="602" y="454">(4 slots/card, 6 cards)</text>
+  <rect class="bar-s2" x="742" y="424" width="140" height="24" rx="3" />
+  <text class="td" x="892" y="440">32 slots (32.0x amp)</text>
+
+  <text class="label" x="602" y="492">card_shift = 3</text>
+  <text class="subtitle" x="602" y="506">(8 slots/card, 3 cards)</text>
+  <rect class="bar-s3" x="742" y="476" width="280" height="24" rx="3" />
+  <text class="td" x="1030" y="492">64</text>
+
+  <text class="td" x="602" y="538">• card_shift = 2 : 32 OldGen slots scanned · 96.87% false sharing (9687 bps)</text>
+  <text class="td" x="602" y="558">• card_shift = 3 : 64 OldGen slots scanned · 98.43% false sharing (9843 bps)</text>
+  <text class="td" x="602" y="578">• Exact 2.0x scan amplification ratio on identical actor_slots tape</text>
+  <text class="ok" x="602" y="598">• 0 safety faults · 0 precision faults · 100% replayable via run_raw_tape</text>
+</svg>

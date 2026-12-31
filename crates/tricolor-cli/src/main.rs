@@ -7,7 +7,10 @@ use std::process::ExitCode;
 
 use tricolor_core::arena::AllocMarkColor;
 use tricolor_core::barrier_verifier::{format_barrier_verification_json, run_barrier_verification};
-use tricolor_core::bench::{format_bench_report_json, run_host_benchmark, BenchConfig};
+use tricolor_core::bench::{
+    format_bench_report_json, format_v02_bench_suite_json, run_host_benchmark, run_v02_bench_suite,
+    BenchConfig, V02BenchSuiteConfig,
+};
 use tricolor_core::counterfactual::{compare_counterfactual, resimulate_for_policy};
 use tricolor_core::fuzz::{
     format_fuzz_report_json, format_generational_fuzz_report_json, run_fuzz_suite,
@@ -56,7 +59,7 @@ fn usage() -> &'static str {
      tricolor-cli stress [--seed <u64|0xhex>] [--iterations <n>] [--negative-controls] [--json]\n  \
      tricolor-cli fuzz [--generational] [--seed <u64|0xhex>] [--completed-schedules <n>] [--negative-controls] \
      [--max-slots <n>] [--max-steps <n>] [--retain-failures-dir <dir>] [--json]\n  \
-     tricolor-cli bench [--preset <id>] [--batches <n>] [--steps-per-batch <n>] [--warmup-steps <n>] [--json]\n"
+     tricolor-cli bench [--preset <id>] [--suite <v02>] [--batches <n>] [--steps-per-batch <n>] [--warmup-steps <n>] [--json]\n"
 }
 
 fn parse_barrier(raw: &str) -> Result<HeapBarrierKind, String> {
@@ -1029,6 +1032,7 @@ fn fuzz_cmd(args: &[String]) -> Result<ExitCode, String> {
 
 fn bench_cmd(args: &[String]) -> Result<ExitCode, String> {
     let mut preset_raw = "nursery-card-table".to_string();
+    let mut suite_raw: Option<String> = None;
     let mut batches: u32 = 30;
     let mut steps_per_batch: u32 = 5_000;
     let mut warmup_steps: u32 = 500;
@@ -1043,6 +1047,13 @@ fn bench_cmd(args: &[String]) -> Result<ExitCode, String> {
                     .get(idx)
                     .ok_or_else(|| "missing value for --preset".to_string())?;
                 preset_raw = val.clone();
+            }
+            "--suite" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --suite".to_string())?;
+                suite_raw = Some(val.clone());
             }
             "--batches" => {
                 idx += 1;
@@ -1077,6 +1088,35 @@ fn bench_cmd(args: &[String]) -> Result<ExitCode, String> {
             other => return Err(format!("unexpected argument to `bench`: {other}")),
         }
         idx += 1;
+    }
+
+    if let Some(suite) = suite_raw {
+        if suite != "v02" {
+            return Err(format!("unknown --suite value `{suite}` (expected `v02`)"));
+        }
+        let cfg = V02BenchSuiteConfig {
+            batches,
+            steps_per_batch,
+            warmup_steps,
+        };
+        let report = run_v02_bench_suite(&cfg).map_err(|err| format!("bench v02 error: {err}"))?;
+        if json_out {
+            println!("{}", format_v02_bench_suite_json(&report));
+        } else {
+            println!(
+                "bench suite=v02 all_sound={} workloads={} strategies={} shift2_scanned={} shift3_scanned={}",
+                report.all_sound,
+                report.track_b_workloads.len(),
+                report.track_a_pacing_mmu.len(),
+                report.card_shift_2_old_slots_scanned,
+                report.card_shift_3_old_slots_scanned,
+            );
+        }
+        return if report.all_sound {
+            Ok(ExitCode::SUCCESS)
+        } else {
+            Ok(ExitCode::from(1))
+        };
     }
 
     let preset =
@@ -1399,5 +1439,22 @@ mod tests {
         ];
         assert_eq!(stress_cmd(&args), Ok(ExitCode::SUCCESS));
         assert!(stress_cmd(&["--iterations".into(), "0".into()]).is_err());
+    }
+
+    #[test]
+    fn cli_bench_suite_v02_runs_and_rejects_unknown_suite() {
+        let args = vec![
+            "--suite".into(),
+            "v02".into(),
+            "--batches".into(),
+            "3".into(),
+            "--steps-per-batch".into(),
+            "100".into(),
+            "--warmup-steps".into(),
+            "20".into(),
+            "--json".into(),
+        ];
+        assert_eq!(bench_cmd(&args), Ok(ExitCode::SUCCESS));
+        assert!(bench_cmd(&["--suite".into(), "unknown".into()]).is_err());
     }
 }

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img" aria-label="tricolor-gc-lab v0.2.0 architecture overview">
+  <defs>
+    <style>
+      .bg { fill: #f8f7f4; }
+      .panel { fill: #ffffff; stroke: #d4d0c8; stroke-width: 1.5; rx: 10; }
+      .core { fill: #eef4f8; stroke: #2b5b84; stroke-width: 2; rx: 10; }
+      .native { fill: #f3f7f2; stroke: #2f6b4f; stroke-width: 1.5; rx: 8; }
+      .wasm { fill: #fdf6ec; stroke: #9a5b13; stroke-width: 1.5; rx: 8; }
+      .title { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 22px; font-weight: 700; fill: #182026; }
+      .subtitle { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 13px; fill: #4a5560; }
+      .hdr { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 14px; font-weight: 700; fill: #182026; }
+      .body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 12px; fill: #2c353d; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; fill: #25303a; }
+      .badge { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 600; fill: #1b4965; }
+      .arrow { stroke: #52606d; stroke-width: 1.6; fill: none; }
+    </style>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#52606d" />
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1120" height="620" />
+
+  <text class="title" x="32" y="42">tricolor-gc-lab v0.2.0 — Deterministic Concurrent GC Verification Architecture</text>
+  <text class="subtitle" x="32" y="64">Pure safe Rust (#![forbid(unsafe_code)]) · Zero external Rust crates · Native CLI (MSRV 1.89) + Fixed-Span no_std WebAssembly</text>
+
+  <!-- Core Capability Pointer Machine -->
+  <rect class="core" x="32" y="88" width="1056" height="122" />
+  <text class="hdr" x="52" y="114">tricolor-core — Bounded Capability Pointer Machine &amp; Two-Oracle Runtime</text>
+  <text class="mono" x="52" y="136">Arena (slots + monotonic epochs + alloc_seq) · 40-Cell Non-Generational Policy Matrix (16 sound / 24 unsound) · Generational Nursery + Card Table (shift 2|3)</text>
+  <text class="body" x="52" y="158">• Type-isolated SafetyOracle::check_step_safety(&amp;PureHeapView) inspects only roots + fields (zero color/worklist/card visibility) on every atomic micro-op.</text>
+  <text class="body" x="52" y="178">• FaultClassifier labels SweptLiveObject / StaleUnforwardedRef post-detection; InvariantMonitor checks root-aware Strong/Weak invariants + cycle-end precision.</text>
+  <text class="mono" x="52" y="198">Canonical State Digest: BLAKE3-256 over TRICOLOR_STATE_V1 little-endian stream · Inline SplitMix64 · Deterministic across 64-bit native &amp; 32-bit wasm32</text>
+
+  <!-- Connectors down to Native v0.2 subsystems -->
+  <line class="arrow" x1="130" y1="210" x2="130" y2="246" marker-end="url(#arrowhead)" />
+  <line class="arrow" x1="345" y1="210" x2="345" y2="246" marker-end="url(#arrowhead)" />
+  <line class="arrow" x1="560" y1="210" x2="560" y2="246" marker-end="url(#arrowhead)" />
+  <line class="arrow" x1="775" y1="210" x2="775" y2="246" marker-end="url(#arrowhead)" />
+  <line class="arrow" x1="985" y1="210" x2="985" y2="246" marker-end="url(#arrowhead)" />
+
+  <!-- Native v0.2 Subsystems Row -->
+  <rect class="native" x="32" y="250" width="198" height="176" />
+  <text class="hdr" x="44" y="274">Barrier Verifier</text>
+  <text class="badge" x="44" y="292">barrier_verifier.rs</text>
+  <text class="body" x="44" y="314">• Compares Dijkstra IU,</text>
+  <text class="body" x="44" y="330">  Yuasa SATB, Go 1.8,</text>
+  <text class="body" x="44" y="346">  Hybrid, Gen Card-Mark</text>
+  <text class="body" x="44" y="366">• 6/6 single-site barrier</text>
+  <text class="body" x="44" y="382">  omission mutants killed</text>
+  <text class="mono" x="44" y="408">cli verify-barriers</text>
+
+  <rect class="native" x="246" y="250" width="198" height="176" />
+  <text class="hdr" x="258" y="274">Generational Pacer</text>
+  <text class="badge" x="258" y="292">pacer.rs</text>
+  <text class="body" x="258" y="314">• STW-Batch, Fixed, and</text>
+  <text class="body" x="258" y="330">  Proportional Assist</text>
+  <text class="body" x="258" y="346">• Work-conserving rules</text>
+  <text class="body" x="258" y="366">• Card-shift 2 vs 3 scan</text>
+  <text class="body" x="258" y="382">  amplification (&lt;=4096)</text>
+  <text class="mono" x="258" y="408">cli pace --strategy</text>
+
+  <rect class="native" x="460" y="250" width="200" height="176" />
+  <text class="hdr" x="472" y="274">Trace V2 &amp; MMU</text>
+  <text class="badge" x="472" y="292">trace_analyzer.rs</text>
+  <text class="body" x="472" y="314">• Hash-chained canonical</text>
+  <text class="body" x="472" y="330">  TRICOLOR_TRACE_V2</text>
+  <text class="body" x="472" y="346">• Out-of-band root check</text>
+  <text class="body" x="472" y="366">• STW pause quantiles +</text>
+  <text class="body" x="472" y="382">  1-CPU step-interleave</text>
+  <text class="mono" x="472" y="408">cli trace export|replay</text>
+
+  <rect class="native" x="676" y="250" width="200" height="176" />
+  <text class="hdr" x="688" y="274">Invariant Verifier</text>
+  <text class="badge" x="688" y="292">invariant_verifier.rs</text>
+  <text class="body" x="688" y="314">• Layer A: small-scope</text>
+  <text class="body" x="688" y="330">  exhaustive BFS (depth 12)</text>
+  <text class="body" x="688" y="346">• Layer B: sampled 16</text>
+  <text class="body" x="688" y="362">  sound + 24 unsound + gen</text>
+  <text class="body" x="688" y="382">• 5-row non-vacuity checks</text>
+  <text class="mono" x="688" y="408">cli verify-invariants</text>
+
+  <rect class="native" x="892" y="250" width="196" height="176" />
+  <text class="hdr" x="904" y="274">Weak &amp; Finalizer Stress</text>
+  <text class="badge" x="904" y="292">weak_finalizer + stress</text>
+  <text class="body" x="904" y="314">• WeakFinalizerVm:</text>
+  <text class="body" x="904" y="330">  queue-as-root + read-bar</text>
+  <text class="body" x="904" y="346">• Resurrect -&gt; ClearWeak</text>
+  <text class="body" x="904" y="366">• 4 stress profiles + 3</text>
+  <text class="body" x="904" y="382">  non-vacuous neg controls</text>
+  <text class="mono" x="904" y="408">cli stress --iterations</text>
+
+  <!-- Connectors down to Output Surfaces -->
+  <line class="arrow" x1="340" y1="426" x2="340" y2="460" marker-end="url(#arrowhead)" />
+  <line class="arrow" x1="820" y1="426" x2="820" y2="460" marker-end="url(#arrowhead)" />
+
+  <!-- Bottom Row: Native CLI + Offline Gate vs Fixed-Span WASM Browser -->
+  <rect class="panel" x="32" y="464" width="600" height="128" />
+  <text class="hdr" x="50" y="490">Headless Native CLI &amp; 8-Stage Portable Offline Verification Pipeline</text>
+  <text class="mono" x="50" y="512">tricolor-cli: run · verify-corpus · verify-barriers · pace · trace · verify-invariants · stress · fuzz · bench</text>
+  <text class="body" x="50" y="534">• Track A deterministic abstract-VM counts strictly isolated from Track B host timings (--suite v02).</text>
+  <text class="body" x="50" y="554">• scripts/verify.sh: fmt, clippy -D warnings, &gt;=16 Rust test binaries, 17/17 corpus, 15,000 fuzz runs,</text>
+  <text class="body" x="50" y="574">  v0.2 CLI checks, AST zero-assert Python -I -B audits, path-scrubbed binaries, offline loopback E2E.</text>
+
+  <rect class="wasm" x="652" y="464" width="436" height="128" />
+  <text class="hdr" x="670" y="490">Fixed-Span no_std WebAssembly &amp; Loopback UI</text>
+  <text class="mono" x="670" y="512">tricolor-wasm (wasm32-unknown-unknown, stable toolchain)</text>
+  <text class="body" x="670" y="534">• 960 initial / 1,024 max linear-memory pages (60 / 64 MiB),</text>
+  <text class="body" x="670" y="554">  __stack_pointer = 4,194,304, 0 memory.grow opcodes.</text>
+  <text class="body" x="670" y="574">• 126,081 B gzipped (&lt;153,600 B budget) · 0 external network calls.</text>
+</svg>

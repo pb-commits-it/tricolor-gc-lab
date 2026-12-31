@@ -4,18 +4,18 @@ version = 3
 
 [[package]]
 name = "tricolor-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tricolor-core",
 ]
 
 [[package]]
 name = "tricolor-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "tricolor-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tricolor-core",
 ]
