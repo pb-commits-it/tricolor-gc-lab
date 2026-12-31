@@ -28,8 +28,8 @@ use crate::vm::{
 
 pub const VERIFICATION_SCOPE_LABEL: &str = "bounded_exhaustive_and_sampled_runtime_certificate";
 pub const MIN_EXHAUSTIVE_DEPTH: u8 = 4;
-pub const MAX_EXHAUSTIVE_DEPTH: u8 = 16;
-pub const DEFAULT_EXHAUSTIVE_DEPTH: u8 = 12;
+pub const MAX_EXHAUSTIVE_DEPTH: u8 = 24;
+pub const DEFAULT_EXHAUSTIVE_DEPTH: u8 = 20;
 
 /// Non-vacuous runtime invariants evaluated over VM executions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -81,6 +81,9 @@ pub struct ExhaustivePolicyResult {
     pub policy: CollectorPolicy,
     pub states_explored: u64,
     pub transitions_explored: u64,
+    pub mark_term_finishes_observed: u64,
+    pub sweep_slots_observed: u64,
+    pub completed_cycles_observed: u64,
     pub violations: usize,
     pub shortest_violation_depth: Option<u8>,
     pub shortest_violation_schedule: Vec<ActorSlot>,
@@ -122,8 +125,15 @@ pub struct InvariantCertificateReport {
 
 impl InvariantCertificateReport {
     pub fn is_green(&self) -> bool {
+        let exhaustive_non_vacuous = !self.exhaustive.sound_families.is_empty()
+            && self.exhaustive.sound_families.iter().all(|fam| {
+                fam.mark_term_finishes_observed >= 1
+                    && fam.sweep_slots_observed >= 1
+                    && fam.completed_cycles_observed >= 1
+            });
         self.exhaustive.exhaustive_sound_violations == 0
             && self.exhaustive.exhaustive_unsound_falsified
+            && exhaustive_non_vacuous
             && self.sampled.sound_cells_verified == 16
             && self.sampled.sound_violations == 0
             && self.sampled.generational_violations == 0
@@ -593,6 +603,9 @@ fn explore_policy_bfs(
 
     let mut states_explored: u64 = 1;
     let mut transitions_explored: u64 = 0;
+    let mut mark_term_finishes_observed: u64 = 0;
+    let mut sweep_slots_observed: u64 = 0;
+    let mut completed_cycles_observed: u64 = 0;
     let mut violations: usize = init_viols.len();
     let mut first_violation: Option<InvariantViolation> = init_viols.into_iter().next();
     let mut shortest_violation_depth: Option<u8> = first_violation.as_ref().map(|_| 0);
@@ -604,6 +617,9 @@ fn explore_policy_bfs(
             policy,
             states_explored,
             transitions_explored,
+            mark_term_finishes_observed,
+            sweep_slots_observed,
+            completed_cycles_observed,
             violations,
             shortest_violation_depth,
             shortest_violation_schedule,
@@ -635,6 +651,18 @@ fn explore_policy_bfs(
                 ActorSlot::Mutator { fiber } => next_vm.step_mutator(fiber)?,
                 _ => continue,
             };
+            match snap.executed_op {
+                ExecutedOp::Collector(CollectorOp::MarkTermFinishStw) => {
+                    mark_term_finishes_observed += 1;
+                }
+                ExecutedOp::Collector(CollectorOp::SweepSlot { .. }) => {
+                    sweep_slots_observed += 1;
+                }
+                _ => {}
+            }
+            if snap.cycle_end.is_some() {
+                completed_cycles_observed += 1;
+            }
             let mut step_viols = Vec::new();
             let next_live =
                 check_step_safety_invariants(&next_vm, &snap, &prev_live, &mut step_viols);
@@ -654,6 +682,9 @@ fn explore_policy_bfs(
                         policy,
                         states_explored,
                         transitions_explored,
+                        mark_term_finishes_observed,
+                        sweep_slots_observed,
+                        completed_cycles_observed,
                         violations,
                         shortest_violation_depth,
                         shortest_violation_schedule,
@@ -675,6 +706,9 @@ fn explore_policy_bfs(
         policy,
         states_explored,
         transitions_explored,
+        mark_term_finishes_observed,
+        sweep_slots_observed,
+        completed_cycles_observed,
         violations,
         shortest_violation_depth,
         shortest_violation_schedule,
@@ -1033,6 +1067,9 @@ fn compute_certificate_digest_hex(
     for fam in &exhaustive.sound_families {
         buf.extend_from_slice(&fam.states_explored.to_le_bytes());
         buf.extend_from_slice(&fam.transitions_explored.to_le_bytes());
+        buf.extend_from_slice(&fam.mark_term_finishes_observed.to_le_bytes());
+        buf.extend_from_slice(&fam.sweep_slots_observed.to_le_bytes());
+        buf.extend_from_slice(&fam.completed_cycles_observed.to_le_bytes());
         buf.extend_from_slice(&(fam.violations as u32).to_le_bytes());
     }
     buf.extend_from_slice(&exhaustive.unsound_none_result.states_explored.to_le_bytes());
@@ -1095,6 +1132,18 @@ fn encode_exhaustive_policy_json(r: &ExhaustivePolicyResult) -> JsonValue {
     m.insert(
         "transitions_explored".into(),
         JsonValue::Int(r.transitions_explored as i64),
+    );
+    m.insert(
+        "mark_term_finishes_observed".into(),
+        JsonValue::Int(r.mark_term_finishes_observed as i64),
+    );
+    m.insert(
+        "sweep_slots_observed".into(),
+        JsonValue::Int(r.sweep_slots_observed as i64),
+    );
+    m.insert(
+        "completed_cycles_observed".into(),
+        JsonValue::Int(r.completed_cycles_observed as i64),
     );
     m.insert("violations".into(), JsonValue::Int(r.violations as i64));
     m.insert(

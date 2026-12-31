@@ -75,7 +75,7 @@
   <text class="hdr" x="688" y="274">Invariant Verifier</text>
   <text class="badge" x="688" y="292">invariant_verifier.rs</text>
   <text class="body" x="688" y="314">• Layer A: small-scope</text>
-  <text class="body" x="688" y="330">  exhaustive BFS (depth 12)</text>
+  <text class="body" x="688" y="330">  exhaustive BFS (depth 20)</text>
   <text class="body" x="688" y="346">• Layer B: sampled 16</text>
   <text class="body" x="688" y="362">  sound + 24 unsound + gen</text>
   <text class="body" x="688" y="382">• 5-row non-vacuity checks</text>

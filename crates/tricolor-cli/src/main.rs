@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -20,6 +22,7 @@ use tricolor_core::invariant_verifier::{
     format_invariant_certificate_json, format_single_run_invariants_json,
     run_invariant_certificate, verify_preset_invariants, DEFAULT_EXHAUSTIVE_DEPTH,
 };
+use tricolor_core::json::{serialize_json, JsonValue};
 use tricolor_core::pacer::{
     compare_pacing_strategies, format_pacing_comparison_json, format_pacing_report_json,
     run_paced_simulation, PacingStrategy, PacingWorkloadConfig,
@@ -541,6 +544,92 @@ fn parse_windows_csv(raw: &str) -> Result<Vec<u32>, String> {
     Ok(out)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum TraceFileReadError {
+    Io(String),
+    Rejected(String),
+}
+
+fn format_trace_replay_error_json(msg: &str) -> String {
+    let mut m = BTreeMap::new();
+    m.insert("verified".into(), JsonValue::Bool(false));
+    m.insert("error".into(), JsonValue::Str(msg.to_string()));
+    serialize_json(&JsonValue::Object(m))
+}
+
+fn check_opened_regular_file_identity(
+    path: &Path,
+    pre_meta: &fs::Metadata,
+    post_meta: &fs::Metadata,
+) -> Result<(), TraceFileReadError> {
+    if !post_meta.is_file() {
+        return Err(TraceFileReadError::Rejected(format!(
+            "trace input `{}` is not a regular file",
+            path.display()
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if pre_meta.dev() != post_meta.dev() || pre_meta.ino() != post_meta.ino() {
+            return Err(TraceFileReadError::Rejected(format!(
+                "trace input `{}` changed identity between metadata check and open",
+                path.display()
+            )));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = pre_meta;
+    Ok(())
+}
+
+fn read_bounded_utf8<R: Read>(reader: R, max_bytes: usize) -> Result<String, TraceFileReadError> {
+    let cap_plus_one = (max_bytes as u64).saturating_add(1);
+    let mut buf = Vec::new();
+    let bytes_read = reader
+        .take(cap_plus_one)
+        .read_to_end(&mut buf)
+        .map_err(|e| TraceFileReadError::Io(format!("failed reading trace input: {e}")))?;
+    if bytes_read > max_bytes || buf.len() > max_bytes {
+        return Err(TraceFileReadError::Rejected(format!(
+            "trace input exceeds {max_bytes}-byte cap"
+        )));
+    }
+    String::from_utf8(buf)
+        .map_err(|e| TraceFileReadError::Rejected(format!("trace input is not valid UTF-8: {e}")))
+}
+
+fn read_regular_trace_file(path: &Path, max_bytes: usize) -> Result<String, TraceFileReadError> {
+    let pre_meta = fs::metadata(path).map_err(|e| {
+        TraceFileReadError::Io(format!(
+            "failed inspecting trace file `{}`: {e}",
+            path.display()
+        ))
+    })?;
+    if !pre_meta.is_file() {
+        return Err(TraceFileReadError::Rejected(format!(
+            "trace input `{}` is not a regular file",
+            path.display()
+        )));
+    }
+
+    let file = fs::File::open(path).map_err(|e| {
+        TraceFileReadError::Io(format!(
+            "failed opening trace file `{}`: {e}",
+            path.display()
+        ))
+    })?;
+    let post_meta = file.metadata().map_err(|e| {
+        TraceFileReadError::Io(format!(
+            "failed inspecting opened trace file `{}`: {e}",
+            path.display()
+        ))
+    })?;
+    check_opened_regular_file_identity(path, &pre_meta, &post_meta)?;
+
+    read_bounded_utf8(file, max_bytes)
+}
+
 fn trace_cmd(args: &[String]) -> Result<ExitCode, String> {
     let Some(action) = args.first().map(String::as_str) else {
         return Err("missing trace action (`export`, `replay`, or `analyze`)".to_string());
@@ -642,17 +731,18 @@ fn trace_cmd(args: &[String]) -> Result<ExitCode, String> {
             }
 
             let path = in_path.ok_or_else(|| "--in <path> is required".to_string())?;
-            let meta = fs::metadata(&path)
-                .map_err(|e| format!("failed inspecting trace file `{path}`: {e}"))?;
-            if meta.len() > MAX_TRACE_V2_BYTES as u64 {
-                eprintln!(
-                    "trace replay failed: file size {} exceeds {MAX_TRACE_V2_BYTES}-byte cap",
-                    meta.len()
-                );
-                return Ok(ExitCode::from(1));
-            }
-            let raw = fs::read_to_string(&path)
-                .map_err(|e| format!("failed reading trace file `{path}`: {e}"))?;
+            let raw = match read_regular_trace_file(Path::new(&path), MAX_TRACE_V2_BYTES) {
+                Ok(raw) => raw,
+                Err(TraceFileReadError::Io(msg)) => return Err(msg),
+                Err(TraceFileReadError::Rejected(msg)) => {
+                    if json_out {
+                        println!("{}", format_trace_replay_error_json(&msg));
+                    } else {
+                        eprintln!("trace replay failed: {msg}");
+                    }
+                    return Ok(ExitCode::from(1));
+                }
+            };
 
             match parse_and_replay_trace_v2_json(&raw, expect_root.as_deref()) {
                 Ok(report) => {
@@ -667,13 +757,11 @@ fn trace_cmd(args: &[String]) -> Result<ExitCode, String> {
                     Ok(ExitCode::SUCCESS)
                 }
                 Err(err) => {
+                    let msg = err.to_string();
                     if json_out {
-                        println!(
-                            "{{\"verified\":false,\"error\":\"{}\"}}",
-                            err.to_string().replace('\\', "\\\\").replace('"', "\\\"")
-                        );
+                        println!("{}", format_trace_replay_error_json(&msg));
                     } else {
-                        eprintln!("trace replay failed: {err}");
+                        eprintln!("trace replay failed: {msg}");
                     }
                     Ok(ExitCode::from(1))
                 }
@@ -1396,6 +1484,136 @@ mod tests {
     }
 
     #[test]
+    fn cli_trace_replay_rejects_non_regular_files_identity_swap_and_unbounded_reads() {
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("tricolor-cli-trace-nonreg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        fs::create_dir_all(&tmp_dir).expect("create temp dir");
+        let _guard = TempDirGuard(tmp_dir.clone());
+
+        // Directory rejected immediately before open
+        let dir_str = tmp_dir.to_string_lossy().into_owned();
+        assert!(matches!(
+            read_regular_trace_file(&tmp_dir, MAX_TRACE_V2_BYTES),
+            Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("not a regular file")
+        ));
+        assert_eq!(
+            trace_cmd(&["replay".into(), "--in".into(), dir_str, "--json".into()]),
+            Ok(ExitCode::from(1))
+        );
+
+        // Oversized regular file (4 MiB + 1) fails closed via bounded Read::take
+        let oversized_path = tmp_dir.join("oversized.trace.json");
+        fs::write(&oversized_path, vec![b' '; MAX_TRACE_V2_BYTES + 1])
+            .expect("write oversized regular file");
+        assert!(matches!(
+            read_regular_trace_file(&oversized_path, MAX_TRACE_V2_BYTES),
+            Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("exceeds")
+        ));
+        assert_eq!(
+            trace_cmd(&[
+                "replay".into(),
+                "--in".into(),
+                oversized_path.to_string_lossy().into_owned(),
+                "--json".into(),
+            ]),
+            Ok(ExitCode::from(1))
+        );
+
+        // Exact 4 MiB boundary is accepted; unbounded stream stops at 4 MiB + 1
+        let exact = read_bounded_utf8(
+            std::io::Cursor::new(vec![b'a'; MAX_TRACE_V2_BYTES]),
+            MAX_TRACE_V2_BYTES,
+        )
+        .expect("exact 4 MiB must fit within cap");
+        assert_eq!(exact.len(), MAX_TRACE_V2_BYTES);
+        assert!(matches!(
+            read_bounded_utf8(std::io::repeat(b'a'), MAX_TRACE_V2_BYTES),
+            Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("exceeds")
+        ));
+
+        #[cfg(unix)]
+        {
+            // Character device /dev/zero rejected immediately pre-open and bounded on direct read
+            let dev_zero = Path::new("/dev/zero");
+            assert!(dev_zero.exists(), "/dev/zero must exist on Unix");
+            assert!(matches!(
+                read_regular_trace_file(dev_zero, MAX_TRACE_V2_BYTES),
+                Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("not a regular file")
+            ));
+            assert_eq!(
+                trace_cmd(&[
+                    "replay".into(),
+                    "--in".into(),
+                    "/dev/zero".into(),
+                    "--json".into(),
+                ]),
+                Ok(ExitCode::from(1))
+            );
+            let dev_zero_file = fs::File::open(dev_zero).expect("open /dev/zero");
+            assert!(matches!(
+                read_bounded_utf8(dev_zero_file, MAX_TRACE_V2_BYTES),
+                Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("exceeds")
+            ));
+
+            // FIFO rejected immediately pre-open without opening or blocking
+            let fifo_path = tmp_dir.join("input.fifo");
+            let mkfifo_status = std::process::Command::new("mkfifo")
+                .arg(&fifo_path)
+                .status()
+                .expect("invoke mkfifo");
+            assert!(mkfifo_status.success(), "mkfifo must succeed");
+            assert!(matches!(
+                read_regular_trace_file(&fifo_path, MAX_TRACE_V2_BYTES),
+                Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("not a regular file")
+            ));
+            assert_eq!(
+                trace_cmd(&[
+                    "replay".into(),
+                    "--in".into(),
+                    fifo_path.to_string_lossy().into_owned(),
+                    "--json".into(),
+                ]),
+                Ok(ExitCode::from(1))
+            );
+
+            // Post-open non-regular metadata and (dev, ino) identity mismatch rejected cleanly
+            let file_a = tmp_dir.join("a.json");
+            let file_b = tmp_dir.join("b.json");
+            fs::write(&file_a, "{}").expect("write a.json");
+            fs::write(&file_b, "{}").expect("write b.json");
+            let pre_a = fs::metadata(&file_a).expect("stat a.json");
+            let post_dev_zero = fs::File::open(dev_zero)
+                .expect("open /dev/zero for metadata")
+                .metadata()
+                .expect("fstat /dev/zero");
+            assert!(matches!(
+                check_opened_regular_file_identity(&file_a, &pre_a, &post_dev_zero),
+                Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("not a regular file")
+            ));
+            let post_b = fs::File::open(&file_b)
+                .expect("open b.json")
+                .metadata()
+                .expect("fstat b.json");
+            assert!(matches!(
+                check_opened_regular_file_identity(&file_a, &pre_a, &post_b),
+                Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("changed identity")
+            ));
+        }
+
+        let err_json = format_trace_replay_error_json("quote \" and newline \n check");
+        assert!(tricolor_core::json::parse_strict_json(&err_json).is_ok());
+        assert!(err_json.contains("\"verified\":false"));
+    }
+
+    #[test]
     fn cli_verify_invariants_matrix_and_preset_modes() {
         let matrix_args = vec![
             "--seed".into(),
@@ -1403,7 +1621,7 @@ mod tests {
             "--schedules-per-cell".into(),
             "4".into(),
             "--exhaustive-depth".into(),
-            "10".into(),
+            DEFAULT_EXHAUSTIVE_DEPTH.to_string(),
             "--json".into(),
         ];
         assert_eq!(verify_invariants_cmd(&matrix_args), Ok(ExitCode::SUCCESS));

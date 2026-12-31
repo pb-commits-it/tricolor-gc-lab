@@ -75,7 +75,7 @@ PY
 
 "$CLI_BIN" trace replay --in "$VERIFY_TMP_DIR/t1.trace.json" --expect-root "$TRACE_ROOT" --json > "$VERIFY_TMP_DIR/t1.replay.json"
 "$CLI_BIN" trace analyze --preset lost-object-uaf --barrier dijkstra --windows 4,8,16,32 --json > "$VERIFY_TMP_DIR/t1.analyze.json"
-"$CLI_BIN" verify-invariants --seed 0x5EED2026 --schedules-per-cell 32 --exhaustive-depth 12 --json > "$VERIFY_TMP_DIR/verify-invariants.json"
+"$CLI_BIN" verify-invariants --seed 0x5EED2026 --schedules-per-cell 32 --exhaustive-depth 20 --json > "$VERIFY_TMP_DIR/verify-invariants.json"
 "$CLI_BIN" stress --seed 0x5EED2026 --iterations 128 --negative-controls --json > "$VERIFY_TMP_DIR/stress.json"
 "$CLI_BIN" bench --suite v02 --batches 5 --steps-per-batch 500 --warmup-steps 100 --json > "$VERIFY_TMP_DIR/bench-v02.json"
 
@@ -94,6 +94,16 @@ if not replay.get("verified") or replay.get("expected_root_matched") is not True
 inv = json.loads((tmp / "verify-invariants.json").read_text(encoding="utf-8"))
 if not inv.get("is_green"):
     raise SystemExit(f"verify-invariants failed: {inv}")
+exh_fams = inv.get("exhaustive_layer", {}).get("sound_families", [])
+if len(exh_fams) != 4:
+    raise SystemExit(f"expected 4 exhaustive sound families, got {len(exh_fams)}")
+for fam in exh_fams:
+    if (
+        fam.get("mark_term_finishes_observed", 0) < 1
+        or fam.get("sweep_slots_observed", 0) < 1
+        or fam.get("completed_cycles_observed", 0) < 1
+    ):
+        raise SystemExit(f"exhaustive layer family did not complete full GC cycle: {fam}")
 stress = json.loads((tmp / "stress.json").read_text(encoding="utf-8"))
 if not stress.get("is_green"):
     raise SystemExit(f"stress failed: {stress}")

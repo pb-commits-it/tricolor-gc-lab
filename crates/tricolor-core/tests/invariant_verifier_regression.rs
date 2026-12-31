@@ -7,7 +7,7 @@ use tricolor_core::invariant_verifier::{
     check_cycle_end_precision, format_invariant_certificate_json, run_exhaustive_small_scope_check,
     run_invariant_certificate, run_sampled_matrix_certificate, verify_preset_invariants,
     verify_trace_v2_monotonicity, RuntimeInvariant, TraceMonotonicityViolation,
-    DEFAULT_EXHAUSTIVE_DEPTH, VERIFICATION_SCOPE_LABEL,
+    DEFAULT_EXHAUSTIVE_DEPTH, MAX_EXHAUSTIVE_DEPTH, MIN_EXHAUSTIVE_DEPTH, VERIFICATION_SCOPE_LABEL,
 };
 use tricolor_core::json::parse_strict_json;
 use tricolor_core::monitor::PrecisionFault;
@@ -26,8 +26,24 @@ fn bounded_exhaustive_small_scope_explorer_verifies_sound_cells_and_falsifies_no
     for fam in &report.sound_families {
         assert_eq!(fam.violations, 0, "{} had violations", fam.family_name);
         assert!(
-            fam.states_explored > 10,
-            "{} explored non-trivial state graph",
+            fam.states_explored > 10 && fam.states_explored <= 200,
+            "{} explored {} states (expected 11..=200)",
+            fam.family_name,
+            fam.states_explored
+        );
+        assert!(
+            fam.mark_term_finishes_observed >= 1,
+            "{} must reach at least one MarkTermFinishStw",
+            fam.family_name
+        );
+        assert!(
+            fam.sweep_slots_observed >= 1,
+            "{} must reach at least one SweepSlot",
+            fam.family_name
+        );
+        assert!(
+            fam.completed_cycles_observed >= 1,
+            "{} must complete at least one GC cycle",
             fam.family_name
         );
     }
@@ -47,8 +63,23 @@ fn bounded_exhaustive_small_scope_explorer_verifies_sound_cells_and_falsifies_no
     );
 
     // Depth bounds fail closed
-    assert!(run_exhaustive_small_scope_check(3).is_err());
-    assert!(run_exhaustive_small_scope_check(17).is_err());
+    assert!(run_exhaustive_small_scope_check(MIN_EXHAUSTIVE_DEPTH - 1).is_err());
+    assert!(run_exhaustive_small_scope_check(MAX_EXHAUSTIVE_DEPTH + 1).is_err());
+
+    // A shallow depth that never completes a GC cycle must not produce a green certificate
+    let shallow_cert = run_invariant_certificate(0x5EED_2026, 1, 12).expect("shallow certificate");
+    assert!(
+        shallow_cert
+            .exhaustive
+            .sound_families
+            .iter()
+            .all(|fam| fam.completed_cycles_observed == 0),
+        "depth 12 must not complete a GC cycle in any sound family"
+    );
+    assert!(
+        !shallow_cert.is_green(),
+        "certificate with 0 completed cycles in exhaustive layer must not report is_green"
+    );
 }
 
 #[test]
@@ -236,4 +267,7 @@ fn certificate_digest_is_deterministic_for_identical_seed_and_depth() {
     assert!(parsed.as_object().is_ok());
     assert!(json.contains(VERIFICATION_SCOPE_LABEL));
     assert!(json.contains("\"is_green\":true"));
+    assert!(json.contains("\"mark_term_finishes_observed\":"));
+    assert!(json.contains("\"sweep_slots_observed\":"));
+    assert!(json.contains("\"completed_cycles_observed\":"));
 }
