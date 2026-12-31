@@ -599,7 +599,70 @@ fn read_bounded_utf8<R: Read>(reader: R, max_bytes: usize) -> Result<String, Tra
         .map_err(|e| TraceFileReadError::Rejected(format!("trace input is not valid UTF-8: {e}")))
 }
 
-fn read_regular_trace_file(path: &Path, max_bytes: usize) -> Result<String, TraceFileReadError> {
+#[cfg(unix)]
+const fn unix_nonblocking_open_flags() -> i32 {
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "x86",
+            target_arch = "x86_64",
+            target_arch = "arm",
+            target_arch = "aarch64",
+            target_arch = "riscv32",
+            target_arch = "riscv64",
+            target_arch = "powerpc",
+            target_arch = "powerpc64",
+        )
+    ))]
+    {
+        // Linux generic <asm-generic/fcntl.h>: O_NONBLOCK | O_NOCTTY
+        0x800 | 0x100
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // macOS <sys/fcntl.h>: O_NONBLOCK | O_NOCTTY
+        0x0004 | 0x20000
+    }
+    #[cfg(not(any(
+        all(
+            target_os = "linux",
+            any(
+                target_arch = "x86",
+                target_arch = "x86_64",
+                target_arch = "arm",
+                target_arch = "aarch64",
+                target_arch = "riscv32",
+                target_arch = "riscv64",
+                target_arch = "powerpc",
+                target_arch = "powerpc64",
+            )
+        ),
+        target_os = "macos"
+    )))]
+    {
+        0
+    }
+}
+
+fn open_trace_file_nonblocking(path: &Path) -> std::io::Result<fs::File> {
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_nonblocking_open_flags());
+    }
+    opts.open(path)
+}
+
+fn read_regular_trace_file_with_hook<F>(
+    path: &Path,
+    max_bytes: usize,
+    after_pre_stat: F,
+) -> Result<String, TraceFileReadError>
+where
+    F: FnOnce() -> Result<(), TraceFileReadError>,
+{
     let pre_meta = fs::metadata(path).map_err(|e| {
         TraceFileReadError::Io(format!(
             "failed inspecting trace file `{}`: {e}",
@@ -613,7 +676,9 @@ fn read_regular_trace_file(path: &Path, max_bytes: usize) -> Result<String, Trac
         )));
     }
 
-    let file = fs::File::open(path).map_err(|e| {
+    after_pre_stat()?;
+
+    let file = open_trace_file_nonblocking(path).map_err(|e| {
         TraceFileReadError::Io(format!(
             "failed opening trace file `{}`: {e}",
             path.display()
@@ -628,6 +693,57 @@ fn read_regular_trace_file(path: &Path, max_bytes: usize) -> Result<String, Trac
     check_opened_regular_file_identity(path, &pre_meta, &post_meta)?;
 
     read_bounded_utf8(file, max_bytes)
+}
+
+#[cfg(test)]
+fn read_regular_trace_file(path: &Path, max_bytes: usize) -> Result<String, TraceFileReadError> {
+    read_regular_trace_file_with_hook(path, max_bytes, || Ok(()))
+}
+
+fn trace_replay_path_with_hook<F>(
+    path: &Path,
+    expect_root: Option<&str>,
+    json_out: bool,
+    after_pre_stat: F,
+) -> Result<ExitCode, String>
+where
+    F: FnOnce() -> Result<(), TraceFileReadError>,
+{
+    let raw = match read_regular_trace_file_with_hook(path, MAX_TRACE_V2_BYTES, after_pre_stat) {
+        Ok(raw) => raw,
+        Err(TraceFileReadError::Io(msg)) => return Err(msg),
+        Err(TraceFileReadError::Rejected(msg)) => {
+            if json_out {
+                println!("{}", format_trace_replay_error_json(&msg));
+            } else {
+                eprintln!("trace replay failed: {msg}");
+            }
+            return Ok(ExitCode::from(1));
+        }
+    };
+
+    match parse_and_replay_trace_v2_json(&raw, expect_root) {
+        Ok(report) => {
+            if json_out {
+                println!("{}", format_trace_replay_report_json(&report));
+            } else {
+                println!(
+                    "trace replay verified={} steps={} root={}",
+                    report.verified, report.steps_verified, report.trace_root_digest_hex
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(err) => {
+            let msg = err.to_string();
+            if json_out {
+                println!("{}", format_trace_replay_error_json(&msg));
+            } else {
+                eprintln!("trace replay failed: {msg}");
+            }
+            Ok(ExitCode::from(1))
+        }
+    }
 }
 
 fn trace_cmd(args: &[String]) -> Result<ExitCode, String> {
@@ -731,41 +847,9 @@ fn trace_cmd(args: &[String]) -> Result<ExitCode, String> {
             }
 
             let path = in_path.ok_or_else(|| "--in <path> is required".to_string())?;
-            let raw = match read_regular_trace_file(Path::new(&path), MAX_TRACE_V2_BYTES) {
-                Ok(raw) => raw,
-                Err(TraceFileReadError::Io(msg)) => return Err(msg),
-                Err(TraceFileReadError::Rejected(msg)) => {
-                    if json_out {
-                        println!("{}", format_trace_replay_error_json(&msg));
-                    } else {
-                        eprintln!("trace replay failed: {msg}");
-                    }
-                    return Ok(ExitCode::from(1));
-                }
-            };
-
-            match parse_and_replay_trace_v2_json(&raw, expect_root.as_deref()) {
-                Ok(report) => {
-                    if json_out {
-                        println!("{}", format_trace_replay_report_json(&report));
-                    } else {
-                        println!(
-                            "trace replay verified={} steps={} root={}",
-                            report.verified, report.steps_verified, report.trace_root_digest_hex
-                        );
-                    }
-                    Ok(ExitCode::SUCCESS)
-                }
-                Err(err) => {
-                    let msg = err.to_string();
-                    if json_out {
-                        println!("{}", format_trace_replay_error_json(&msg));
-                    } else {
-                        eprintln!("trace replay failed: {msg}");
-                    }
-                    Ok(ExitCode::from(1))
-                }
-            }
+            trace_replay_path_with_hook(Path::new(&path), expect_root.as_deref(), json_out, || {
+                Ok(())
+            })
         }
         "analyze" => {
             let mut preset_raw: Option<String> = None;
@@ -1611,6 +1695,106 @@ mod tests {
         let err_json = format_trace_replay_error_json("quote \" and newline \n check");
         assert!(tricolor_core::json::parse_strict_json(&err_json).is_ok());
         assert!(err_json.contains("\"verified\":false"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cli_trace_replay_nonblocking_open_fails_closed_on_post_stat_fifo_swap() {
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        #[cfg(any(
+            all(
+                target_os = "linux",
+                any(
+                    target_arch = "x86",
+                    target_arch = "x86_64",
+                    target_arch = "arm",
+                    target_arch = "aarch64",
+                    target_arch = "riscv32",
+                    target_arch = "riscv64",
+                    target_arch = "powerpc",
+                    target_arch = "powerpc64",
+                )
+            ),
+            target_os = "macos"
+        ))]
+        assert_ne!(unix_nonblocking_open_flags(), 0);
+
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "tricolor-cli-trace-fifo-swap-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        fs::create_dir_all(&tmp_dir).expect("create temp dir");
+        let _guard = TempDirGuard(tmp_dir.clone());
+
+        // 1. Direct nonblocking open of a real FIFO with no writer returns immediately
+        let standalone_fifo = tmp_dir.join("standalone.fifo");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&standalone_fifo)
+            .status()
+            .expect("invoke mkfifo");
+        assert!(status.success(), "mkfifo standalone.fifo must succeed");
+        let opened_fifo =
+            open_trace_file_nonblocking(&standalone_fifo).expect("nonblocking open of FIFO");
+        assert!(
+            !opened_fifo.metadata().expect("fstat FIFO").is_file(),
+            "opened FIFO must not report is_file()"
+        );
+        drop(opened_fifo);
+
+        // 2. Regular file swapped to a writerless FIFO between pre-open stat and open
+        //    returns immediately and fails closed in read_regular_trace_file_with_hook
+        let swap_path = tmp_dir.join("swapped.trace.json");
+        fs::write(&swap_path, "{}").expect("write initial regular file");
+        let err = read_regular_trace_file_with_hook(&swap_path, MAX_TRACE_V2_BYTES, || {
+            fs::remove_file(&swap_path).map_err(|e| TraceFileReadError::Io(e.to_string()))?;
+            let mk = std::process::Command::new("mkfifo")
+                .arg(&swap_path)
+                .status()
+                .map_err(|e| TraceFileReadError::Io(e.to_string()))?;
+            if !mk.success() {
+                return Err(TraceFileReadError::Io("mkfifo failed".to_string()));
+            }
+            Ok(())
+        });
+        assert!(matches!(
+            err,
+            Err(TraceFileReadError::Rejected(ref msg)) if msg.contains("not a regular file")
+        ));
+
+        // 3. Full trace replay path returns exit code 1 immediately on post-stat FIFO swap
+        let cli_swap_path = tmp_dir.join("cli-swapped.trace.json");
+        fs::write(&cli_swap_path, "{}").expect("write initial regular file for CLI replay");
+        let rc = trace_replay_path_with_hook(&cli_swap_path, None, true, || {
+            fs::remove_file(&cli_swap_path).map_err(|e| TraceFileReadError::Io(e.to_string()))?;
+            let mk = std::process::Command::new("mkfifo")
+                .arg(&cli_swap_path)
+                .status()
+                .map_err(|e| TraceFileReadError::Io(e.to_string()))?;
+            if !mk.success() {
+                return Err(TraceFileReadError::Io("mkfifo failed".to_string()));
+            }
+            Ok(())
+        });
+        assert_eq!(rc, Ok(ExitCode::from(1)));
+
+        // 4. Regular file swapped to a distinct regular file after pre-open stat returns exit code 1
+        let ino_swap_path = tmp_dir.join("ino-swapped.trace.json");
+        let replacement_path = tmp_dir.join("replacement.trace.json");
+        fs::write(&ino_swap_path, "{}").expect("write initial regular file");
+        fs::write(&replacement_path, "{}").expect("write replacement regular file");
+        let rc_ino = trace_replay_path_with_hook(&ino_swap_path, None, true, || {
+            fs::rename(&replacement_path, &ino_swap_path)
+                .map_err(|e| TraceFileReadError::Io(e.to_string()))?;
+            Ok(())
+        });
+        assert_eq!(rc_ino, Ok(ExitCode::from(1)));
     }
 
     #[test]
