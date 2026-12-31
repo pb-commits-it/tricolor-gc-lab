@@ -27,6 +27,9 @@ use tricolor_core::replay::{
     format_corpus_summary_json, format_run_report_detailed_json, run_preset_session,
     verify_corpus_dir, verify_official_corpus_dir, SimSession,
 };
+use tricolor_core::stress_fuzz::{
+    format_stress_fuzz_report_json, run_stress_fuzz_suite, StressFuzzConfig,
+};
 use tricolor_core::trace_analyzer::{
     analyze_tape_latency, export_heap_graph_trace, format_tail_latency_report_json,
     format_trace_replay_report_json, parse_and_replay_trace_v2_json,
@@ -50,6 +53,7 @@ fn usage() -> &'static str {
      tricolor-cli verify-invariants [--seed <u64|0xhex>] [--schedules-per-cell <n>] \
      [--exhaustive-depth <n>] [--preset <id>] [--barrier <...>] [--root-scan <...>] \
      [--rescan <true|false>] [--alloc-color <white|black>] [--json]\n  \
+     tricolor-cli stress [--seed <u64|0xhex>] [--iterations <n>] [--negative-controls] [--json]\n  \
      tricolor-cli fuzz [--generational] [--seed <u64|0xhex>] [--completed-schedules <n>] [--negative-controls] \
      [--max-slots <n>] [--max-steps <n>] [--retain-failures-dir <dir>] [--json]\n  \
      tricolor-cli bench [--preset <id>] [--batches <n>] [--steps-per-batch <n>] [--warmup-steps <n>] [--json]\n"
@@ -1100,6 +1104,69 @@ fn bench_cmd(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn stress_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let mut cfg = StressFuzzConfig {
+        seed: 0x5EED_2026,
+        iterations: 128,
+        negative_controls: false,
+    };
+    let mut json_out = false;
+
+    let mut idx = 0;
+    while idx < args.len() {
+        match args[idx].as_str() {
+            "--seed" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --seed".to_string())?;
+                cfg.seed = parse_u64_seed(val)?;
+            }
+            "--iterations" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --iterations".to_string())?;
+                cfg.iterations = val
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --iterations: {val}"))?;
+            }
+            "--negative-controls" => {
+                cfg.negative_controls = true;
+            }
+            "--json" => {
+                json_out = true;
+            }
+            other => return Err(format!("unexpected argument to `stress`: {other}")),
+        }
+        idx += 1;
+    }
+
+    let report = run_stress_fuzz_suite(&cfg)?;
+    if json_out {
+        println!("{}", format_stress_fuzz_report_json(&report, &cfg));
+    } else {
+        println!(
+            "stress seed=0x{:016x} iterations={} is_green={} weak_mark={} weak_wait={} queued_across={} finalizers={} neg_controls={}/{}",
+            report.seed,
+            report.iterations,
+            report.is_green(&cfg),
+            report.weak_upgrades_in_marking,
+            report.weak_upgrades_in_waiting_mark_term,
+            report.queued_across_cycle_starts,
+            report.finalizers_executed,
+            report.negative_controls_caught,
+            report.negative_controls_tested,
+        );
+    }
+
+    if report.is_green(&cfg) {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Ok(ExitCode::from(1))
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some(subcmd) = args.first().map(String::as_str) else {
@@ -1114,6 +1181,7 @@ fn main() -> ExitCode {
         "pace" => pace_cmd(&args[1..]),
         "trace" => trace_cmd(&args[1..]),
         "verify-invariants" => verify_invariants_cmd(&args[1..]),
+        "stress" => stress_cmd(&args[1..]),
         "fuzz" => fuzz_cmd(&args[1..]),
         "bench" => bench_cmd(&args[1..]),
         "--help" | "-h" | "help" => {
@@ -1317,5 +1385,19 @@ mod tests {
             "--json".into(),
         ];
         assert_eq!(verify_invariants_cmd(&preset_pass), Ok(ExitCode::SUCCESS));
+    }
+
+    #[test]
+    fn cli_stress_cmd_runs_all_profiles_and_negative_controls() {
+        let args = vec![
+            "--seed".into(),
+            "0x5EED2026".into(),
+            "--iterations".into(),
+            "8".into(),
+            "--negative-controls".into(),
+            "--json".into(),
+        ];
+        assert_eq!(stress_cmd(&args), Ok(ExitCode::SUCCESS));
+        assert!(stress_cmd(&["--iterations".into(), "0".into()]).is_err());
     }
 }

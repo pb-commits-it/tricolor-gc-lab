@@ -221,6 +221,7 @@ fn zero_external_deps_and_descriptive_test_suite_layout() {
     // 3. Descriptive domain-named Rust and Web test files exist (>= 9 Rust test targets total).
     let tests_dir = root.join("crates/tricolor-core/tests");
     let expected_integration_tests = [
+        "adversarial_weak_finalizer_stress.rs",
         "barrier_mutant_verifier_regression.rs",
         "benchmark_and_packaging_regression.rs",
         "core_mark_sweep_regression.rs",

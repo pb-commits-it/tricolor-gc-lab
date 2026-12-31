@@ -28,7 +28,11 @@ pub mod replay;
 pub mod rng;
 pub mod step_projection;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod stress_fuzz;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod trace_analyzer;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ui_view;
 pub mod vm;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod weak_finalizer;
