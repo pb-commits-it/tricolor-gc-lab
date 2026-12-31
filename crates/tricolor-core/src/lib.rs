@@ -13,6 +13,8 @@ pub mod fixed;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fuzz;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod invariant_verifier;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod json;
 pub mod monitor;
 #[cfg(not(target_arch = "wasm32"))]

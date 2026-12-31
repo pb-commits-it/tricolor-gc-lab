@@ -13,6 +13,10 @@ use tricolor_core::fuzz::{
     format_fuzz_report_json, format_generational_fuzz_report_json, run_fuzz_suite,
     run_generational_fuzz_suite, FuzzConfig, GenerationalFuzzConfig,
 };
+use tricolor_core::invariant_verifier::{
+    format_invariant_certificate_json, format_single_run_invariants_json,
+    run_invariant_certificate, verify_preset_invariants, DEFAULT_EXHAUSTIVE_DEPTH,
+};
 use tricolor_core::pacer::{
     compare_pacing_strategies, format_pacing_comparison_json, format_pacing_report_json,
     run_paced_simulation, PacingStrategy, PacingWorkloadConfig,
@@ -43,6 +47,9 @@ fn usage() -> &'static str {
      tricolor-cli trace export --preset <id> [--barrier <...>] [--out <path>] [--json]\n  \
      tricolor-cli trace replay --in <path> [--expect-root <64-lowercase-hex>] [--json]\n  \
      tricolor-cli trace analyze --preset <id> [--barrier <...>] [--windows <csv>] [--json]\n  \
+     tricolor-cli verify-invariants [--seed <u64|0xhex>] [--schedules-per-cell <n>] \
+     [--exhaustive-depth <n>] [--preset <id>] [--barrier <...>] [--root-scan <...>] \
+     [--rescan <true|false>] [--alloc-color <white|black>] [--json]\n  \
      tricolor-cli fuzz [--generational] [--seed <u64|0xhex>] [--completed-schedules <n>] [--negative-controls] \
      [--max-slots <n>] [--max-steps <n>] [--retain-failures-dir <dir>] [--json]\n  \
      tricolor-cli bench [--preset <id>] [--batches <n>] [--steps-per-batch <n>] [--warmup-steps <n>] [--json]\n"
@@ -727,6 +734,152 @@ fn trace_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+fn verify_invariants_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let mut seed: u64 = 0x5EED_2026;
+    let mut schedules_per_cell: u32 = 32;
+    let mut exhaustive_depth: u8 = DEFAULT_EXHAUSTIVE_DEPTH;
+    let mut preset_raw: Option<String> = None;
+    let mut barrier_override: Option<HeapBarrierKind> = None;
+    let mut root_scan_override: Option<RootScanMode> = None;
+    let mut rescan_override: Option<bool> = None;
+    let mut alloc_color_override: Option<AllocMarkColor> = None;
+    let mut json_out = false;
+
+    let mut idx = 0;
+    while idx < args.len() {
+        match args[idx].as_str() {
+            "--seed" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --seed".to_string())?;
+                seed = parse_u64_seed(val)?;
+            }
+            "--schedules-per-cell" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --schedules-per-cell".to_string())?;
+                schedules_per_cell = val
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --schedules-per-cell: {val}"))?;
+            }
+            "--exhaustive-depth" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --exhaustive-depth".to_string())?;
+                exhaustive_depth = val
+                    .parse::<u8>()
+                    .map_err(|_| format!("invalid --exhaustive-depth: {val}"))?;
+            }
+            "--preset" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --preset".to_string())?;
+                preset_raw = Some(val.clone());
+            }
+            "--barrier" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --barrier".to_string())?;
+                barrier_override = Some(parse_barrier(val)?);
+            }
+            "--root-scan" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --root-scan".to_string())?;
+                root_scan_override = Some(parse_root_scan(val)?);
+            }
+            "--rescan" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --rescan".to_string())?;
+                rescan_override = Some(parse_bool("--rescan", val)?);
+            }
+            "--alloc-color" => {
+                idx += 1;
+                let val = args
+                    .get(idx)
+                    .ok_or_else(|| "missing value for --alloc-color".to_string())?;
+                alloc_color_override = Some(parse_alloc_color(val)?);
+            }
+            "--json" => json_out = true,
+            other => {
+                return Err(format!(
+                    "unexpected argument to `verify-invariants`: {other}"
+                ))
+            }
+        }
+        idx += 1;
+    }
+
+    if let Some(preset_slug) = preset_raw {
+        let preset_id = PresetId::from_slug(&preset_slug)
+            .ok_or_else(|| format!("unknown preset `{preset_slug}`"))?;
+        let spec = build_preset(preset_id);
+        let base_pol = match barrier_override {
+            Some(b) => default_policy_for_barrier(b),
+            None => spec.default_policy,
+        };
+        let target_policy = CollectorPolicy {
+            barrier: barrier_override.unwrap_or(base_pol.barrier),
+            root_scan: root_scan_override.unwrap_or(base_pol.root_scan),
+            mark_term_rescan_stacks: rescan_override.unwrap_or(base_pol.mark_term_rescan_stacks),
+            alloc_color_during_mark: alloc_color_override
+                .unwrap_or(base_pol.alloc_color_during_mark),
+        };
+        let rep = verify_preset_invariants(
+            preset_id,
+            Some(target_policy),
+            tricolor_core::vm::BarrierMutation::None,
+        )?;
+        if json_out {
+            println!("{}", format_single_run_invariants_json(&rep));
+        } else {
+            println!(
+                "verify-invariants preset={} steps={} violations={} is_green={}",
+                preset_slug,
+                rep.total_steps,
+                rep.violations.len(),
+                rep.is_green(),
+            );
+        }
+        return if rep.is_green() {
+            Ok(ExitCode::SUCCESS)
+        } else {
+            Ok(ExitCode::from(1))
+        };
+    }
+
+    let cert = run_invariant_certificate(seed, schedules_per_cell, exhaustive_depth)?;
+    if json_out {
+        println!("{}", format_invariant_certificate_json(&cert));
+    } else {
+        println!(
+            "verify-invariants scope={} exhaustive_sound_violations={} exhaustive_unsound_falsified={} sound_cells={}/16 sound_violations={} gen_violations={} unsound_falsified={}/24 digest={}",
+            cert.verification_scope,
+            cert.exhaustive.exhaustive_sound_violations,
+            cert.exhaustive.exhaustive_unsound_falsified,
+            cert.sampled.sound_cells_verified,
+            cert.sampled.sound_violations,
+            cert.sampled.generational_violations,
+            cert.sampled.unsound_cells_falsified,
+            cert.certificate_digest_hex,
+        );
+    }
+
+    if cert.is_green() {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Ok(ExitCode::from(1))
+    }
+}
+
 fn parse_u64_seed(raw: &str) -> Result<u64, String> {
     if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
         u64::from_str_radix(hex, 16).map_err(|_| format!("invalid hex seed: {raw}"))
@@ -960,6 +1113,7 @@ fn main() -> ExitCode {
         "verify-barriers" => verify_barriers_cmd(&args[1..]),
         "pace" => pace_cmd(&args[1..]),
         "trace" => trace_cmd(&args[1..]),
+        "verify-invariants" => verify_invariants_cmd(&args[1..]),
         "fuzz" => fuzz_cmd(&args[1..]),
         "bench" => bench_cmd(&args[1..]),
         "--help" | "-h" | "help" => {
@@ -1131,5 +1285,37 @@ mod tests {
         .is_err());
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn cli_verify_invariants_matrix_and_preset_modes() {
+        let matrix_args = vec![
+            "--seed".into(),
+            "0x5EED2026".into(),
+            "--schedules-per-cell".into(),
+            "4".into(),
+            "--exhaustive-depth".into(),
+            "10".into(),
+            "--json".into(),
+        ];
+        assert_eq!(verify_invariants_cmd(&matrix_args), Ok(ExitCode::SUCCESS));
+
+        let preset_fail = vec![
+            "--preset".into(),
+            "lost-object-uaf".into(),
+            "--barrier".into(),
+            "none".into(),
+            "--json".into(),
+        ];
+        assert_eq!(verify_invariants_cmd(&preset_fail), Ok(ExitCode::from(1)));
+
+        let preset_pass = vec![
+            "--preset".into(),
+            "lost-object-uaf".into(),
+            "--barrier".into(),
+            "yuasa".into(),
+            "--json".into(),
+        ];
+        assert_eq!(verify_invariants_cmd(&preset_pass), Ok(ExitCode::SUCCESS));
     }
 }

@@ -227,6 +227,7 @@ fn zero_external_deps_and_descriptive_test_suite_layout() {
         "fixed_span_engine_acceptance.rs",
         "generational_nursery_regression.rs",
         "generational_pacer_regression.rs",
+        "invariant_verifier_regression.rs",
         "release_hygiene.rs",
         "safepoint_and_fuzzer_regression.rs",
         "session_edit_and_bounds.rs",
